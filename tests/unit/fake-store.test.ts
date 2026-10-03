@@ -116,6 +116,36 @@ describe("FakeStore ownership and snapshots", () => {
     expect(await store.getSnapshot("two")).not.toBeNull();
   });
 
+  it("only lets the current owner discard its specified snapshot", async () => {
+    const clock = new FakeClock();
+    const store = new FakeStore(clock);
+    const second = store.fork();
+    await store.acquireRefreshLock("lock", "owner", 8000);
+    await store.publishSnapshotIfOwner("lock", "owner", "one", snapshot(clock));
+    await store.publishSnapshotIfOwner("lock", "owner", "two", snapshot(clock));
+    expect(await second.deleteSnapshotIfOwner("lock", "not-owner", "one")).toBe(false);
+    expect(await store.getSnapshot("one")).not.toBeNull();
+    expect(await second.deleteSnapshotIfOwner("lock", "owner", "one")).toBe(true);
+    expect(await store.getSnapshot("one")).toBeNull();
+    expect(await store.getSnapshot("two")).not.toBeNull();
+    clock.advance(8000);
+    expect(await store.deleteSnapshotIfOwner("lock", "owner", "two")).toBe(false);
+    expect(await store.getSnapshot("two")).not.toBeNull();
+  });
+
+  it("honours an aborted snapshot read without removing stored data", async () => {
+    const clock = new FakeClock();
+    const store = new FakeStore(clock);
+    await store.acquireRefreshLock("lock", "owner", 8000);
+    await store.publishSnapshotIfOwner("lock", "owner", "snapshot", snapshot(clock));
+    const controller = new AbortController();
+    controller.abort();
+    await expect(store.getSnapshot("snapshot", controller.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(await store.getSnapshot("snapshot")).not.toBeNull();
+  });
+
   it("refuses non-cacheable, expired or malformed-expiry snapshots", async () => {
     const clock = new FakeClock();
     const store = new FakeStore(clock);
@@ -218,6 +248,52 @@ describe("FakeStore rolling windows", () => {
     await expect(store.consumeWindow("budget", "new", 60, 0, 120_000)).rejects.toThrow(RangeError);
     await expect(store.consumeWindow("budget", "new", 60, 60_000, 59_999)).rejects.toThrow(
       RangeError,
+    );
+    await expect(
+      store.consumeWindow("budget", "new", 60, 60_000, 120_000, {
+        lock: { key: "lock", token: "" },
+      }),
+    ).rejects.toThrow(RangeError);
+  });
+
+  it("does not spend budget unless the caller still owns its lease", async () => {
+    const clock = new FakeClock();
+    const store = new FakeStore(clock);
+    const second = store.fork();
+    await store.acquireRefreshLock("lock", "old-owner", 8000);
+    clock.advance(8000);
+    await second.acquireRefreshLock("lock", "new-owner", 8000);
+    await expect(
+      store.consumeWindow("budget", "lost", 1, 60_000, 120_000, {
+        lock: { key: "lock", token: "old-owner" },
+      }),
+    ).rejects.toMatchObject({ kind: "refresh_busy" });
+    expect(
+      await second.consumeWindow("budget", "current", 1, 60_000, 120_000, {
+        lock: { key: "lock", token: "new-owner" },
+      }),
+    ).toEqual({ allowed: true, retryAt: null });
+    expect((await store.consumeWindow("budget", "full", 1, 60_000, 120_000)).allowed).toBe(false);
+  });
+
+  it("checks the longest shared cooldown atomically without spending budget on a refusal", async () => {
+    const clock = new FakeClock();
+    const store = new FakeStore(clock);
+    const second = store.fork();
+    const guard = { cooldownKeys: ["global", "user"] };
+    await store.setCooldown("global", clock.now() + 60_000);
+    await second.setCooldown("user", clock.now() + 90_000);
+    expect(await store.consumeWindow("budget", "denied", 1, 60_000, 120_000, guard)).toEqual({
+      allowed: false,
+      retryAt: clock.now() + 90_000,
+    });
+    clock.advance(90_000);
+    expect(await second.consumeWindow("budget", "admitted", 1, 60_000, 120_000, guard)).toEqual({
+      allowed: true,
+      retryAt: null,
+    });
+    expect((await store.consumeWindow("budget", "full", 1, 60_000, 120_000, guard)).allowed).toBe(
+      false,
     );
   });
 });

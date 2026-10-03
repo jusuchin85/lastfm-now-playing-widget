@@ -1,4 +1,6 @@
+import { ServiceError } from "../../src/service/errors.js";
 import type { Snapshot } from "../../src/shared/model.js";
+import type { SnapshotStore, WindowGuard, WindowResult } from "../../src/storage/types.js";
 import type { FakeClock } from "./fake-clock.js";
 
 interface Entry<T> {
@@ -13,15 +15,13 @@ interface StoreState {
   cooldowns: Map<string, Entry<number>>;
 }
 
-export type WindowResult = { allowed: true; retryAt: null } | { allowed: false; retryAt: number };
-
 function positiveInteger(value: number): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new RangeError("Store limits and durations must be positive integers.");
   }
 }
 
-export class FakeStore {
+export class FakeStore implements SnapshotStore {
   constructor(
     private readonly clock: FakeClock,
     private readonly state: StoreState = {
@@ -48,13 +48,26 @@ export class FakeStore {
     return entry.value;
   }
 
-  async getSnapshot(key: string): Promise<Snapshot | null> {
+  async getSnapshot(key: string, signal?: AbortSignal): Promise<Snapshot | null> {
+    signal?.throwIfAborted();
     const snapshot = this.read(this.state.snapshots, key);
     return snapshot === null ? null : structuredClone(snapshot);
   }
 
   async deleteSnapshot(key: string): Promise<void> {
     this.state.snapshots.delete(key);
+  }
+
+  async deleteSnapshotIfOwner(
+    lockKey: string,
+    token: string,
+    snapshotKey: string,
+  ): Promise<boolean> {
+    if (this.read(this.state.locks, lockKey) !== token) {
+      return false;
+    }
+    this.state.snapshots.delete(snapshotKey);
+    return true;
   }
 
   async acquireRefreshLock(key: string, token: string, leaseMs: number): Promise<boolean> {
@@ -100,15 +113,26 @@ export class FakeStore {
     limit: number,
     windowMs: number,
     ttlMs: number,
+    guard: WindowGuard = {},
   ): Promise<WindowResult> {
     positiveInteger(limit);
     positiveInteger(windowMs);
     positiveInteger(ttlMs);
-    if (ttlMs < windowMs || requestId === "") {
+    if (ttlMs < windowMs || requestId === "" || guard.lock?.token === "") {
       throw new RangeError("A budget needs a unique request ID and a TTL covering its window.");
     }
 
     const now = this.clock.now();
+    if (guard.lock && this.read(this.state.locks, guard.lock.key) !== guard.lock.token) {
+      throw new ServiceError("refresh_busy", 1000);
+    }
+    const retryAt = Math.max(
+      now,
+      ...(guard.cooldownKeys ?? []).map((name) => this.read(this.state.cooldowns, name) ?? now),
+    );
+    if (retryAt > now) {
+      return { allowed: false, retryAt };
+    }
     const entries = this.read(this.state.windows, key) ?? new Map<string, number>();
     for (const [id, time] of entries) {
       if (time <= now - windowMs) {
