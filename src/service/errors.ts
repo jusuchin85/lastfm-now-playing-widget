@@ -44,6 +44,11 @@ const failures = {
     status: 503,
     message: "The listening service is disabled.",
   },
+  render_limit: {
+    code: "RENDER_LIMIT_EXCEEDED",
+    status: 500,
+    message: "The widget exceeds the image rendering limit.",
+  },
   internal: {
     code: "INTERNAL_ERROR",
     status: 500,

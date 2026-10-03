@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { SERVICE_LIMITS } from "../config.js";
 import { ServiceError } from "../service/errors.js";
 import { type Reporter, reportDiagnostic } from "../service/runtime.js";
+import { safeLastfmUrl } from "../shared/links.js";
 import type { PlayedTrack, Snapshot, Track } from "../shared/model.js";
 import { parseRecentOptions, WIDGET_LIMITS } from "../shared/options.js";
 
@@ -27,34 +28,6 @@ function text(value: unknown, required = false): string {
   return value;
 }
 
-function safeLink(value: unknown): string | null {
-  if (
-    typeof value !== "string" ||
-    value === "" ||
-    /[\s\\]/u.test(value) ||
-    !/^https:\/\//iu.test(value) ||
-    /^https:\/\/[^/?#]*@/iu.test(value)
-  ) {
-    return null;
-  }
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (
-    url.protocol !== "https:" ||
-    (url.hostname !== "last.fm" && url.hostname !== "www.last.fm") ||
-    url.username !== "" ||
-    url.password !== "" ||
-    url.port !== ""
-  ) {
-    return null;
-  }
-  return url.href;
-}
-
 function parseTrack(raw: Record<string, unknown>, report: Reporter): Track {
   if (!record(raw.artist) || (raw.album !== undefined && !record(raw.album))) {
     return invalid();
@@ -62,7 +35,7 @@ function parseTrack(raw: Record<string, unknown>, report: Reporter): Track {
   if (typeof raw.url === "string") {
     text(raw.url);
   }
-  const url = safeLink(raw.url);
+  const url = safeLastfmUrl(raw.url);
   if (url === null) {
     report({ event: "LASTFM_LINK_OMITTED" });
   } else {
@@ -244,7 +217,9 @@ function storedTrack(value: unknown): value is Track {
   if (typeof value.url === "string") {
     text(value.url);
   }
-  return value.url === null || (typeof value.url === "string" && safeLink(value.url) === value.url);
+  return (
+    value.url === null || (typeof value.url === "string" && safeLastfmUrl(value.url) === value.url)
+  );
 }
 
 function storedPlayedTrack(value: unknown): value is PlayedTrack {

@@ -2,9 +2,9 @@
 
 Configurable Last.fm now-playing and recent-history widgets for profile pages and websites.
 
-The foundations for [#1](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/1) and the shared data layer for [#2](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/2) are implemented locally. They include strict query/environment validation, bounded Last.fm access, Redis-backed snapshots, refresh ownership, request budgets and synthetic tests. There is no runnable widget or HTTP service yet.
+The foundations for [#1](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/1), shared data layer for [#2](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/2), renderers for [#3](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/3) and HTTP/browser features for [#4](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/4) are implemented locally. They include bounded Last.fm access, shared Redis coordination, SVG/PNG images, refreshing HTML and a configurator that generates platform-specific snippets.
 
-See the [implementation plan](plan/feature-lastfm-widget-1.md) for progress and the remaining SVG/PNG renderers, live HTML widget, real-service verification and platform compatibility work. AniList image support remains unverified.
+See the [implementation plan](plan/feature-lastfm-widget-1.md) for progress and the remaining cross-browser coverage, real-service verification, deployment packaging and platform compatibility work. No deployment has occurred, and AniList image support remains unverified.
 
 ## Development
 
@@ -18,9 +18,39 @@ npm run test:unit
 npm run build
 ```
 
-These checks need no real Last.fm or Redis credentials. Unit tests use invented listening metadata, fake clocks and shared in-memory store clients. Provider and Redis adapter tests use synthetic HTTP responses and the installed SDK; unit setup blocks live fetches and socket connections. These tests do not execute Redis Lua or establish real distributed-store behaviour. Redis integration and browser suites remain separate, later-phase checks.
+These checks need no real Last.fm or Redis credentials. Unit tests use invented listening metadata, fake clocks and shared in-memory store clients. Provider and Redis adapter tests use synthetic HTTP responses and the installed SDK; unit setup blocks live fetches and socket connections. Renderer tests exercise the pinned font and native PNG renderer locally across all states, both themes, every allowed width and counts 1, 10 and 20. HTTP tests exercise Express without opening sockets; polling tests control requests, visibility and time.
 
-The `dev`, `test:redis`, `test:e2e` and `smoke` scripts require entry points or suites from later phases. `verify` also runs the later E2E suite, so it is not yet the current phase-completion command.
+For authorised local service use, populate `.env.local` from the settings documented in `.env.example`, use `PUBLIC_BASE_URL=http://127.0.0.1:3000`, then run:
+
+```sh
+npm run build
+npm run dev
+```
+
+The development launcher requires `.env.local`, loads it before importing the application and serves static assets on `127.0.0.1:3000`. Rebuild after changing browser/shared source files. Keep `SERVICE_ENABLED=false` until the required configuration and public-use approvals are in place; the disabled configurator remains readable and makes no Last.fm calls.
+
+On 2026-10-03, all 1075 unit tests across 19 files passed. A separate synthetic Chromium smoke check covered keyboard submission, PNG decoding, clipboard success/failure, hydration, freshness/expiry, no-JavaScript content and a 320 px layout using loopback-only traffic. These results do not execute Redis Lua or establish complete cross-browser/accessibility coverage, real distributed-store behaviour or Linux/Vercel compatibility.
+
+The `test:redis`, `test:e2e` and `smoke` scripts require suites or entry points from later phases. `verify` also runs the later E2E suite, so it is not yet the current phase-completion command.
+
+## HTTP routes and configuration
+
+| Route | Purpose |
+|-------|---------|
+| `/` | Configurator with an explicit-submit PNG preview and copyable snippets. Initial loading does not query Last.fm. |
+| `/health` | Process/configuration readiness only; does not query Last.fm or claim upstream health. |
+| `/api/recent` | Normalised JSON for `user` and optional `count`. |
+| `/widget.svg` | Self-contained SVG snapshot. |
+| `/widget.png` | Native 2x PNG snapshot. |
+| `/embed` | Server-rendered HTML with visible-page refresh. |
+
+Image/embed routes also accept `theme=dark|light` and `width=320|480|600|800`. History count defaults to 10 and accepts 1 through 20. All routes support GET and HEAD; HEAD has the same status, headers and limits but no response body. Unknown paths return 404, unsupported methods return 405, and invalid parameters remain errors even in maintenance or configuration-failure states.
+
+JSON, HTML, stale images and errors use `no-store`. Fresh cacheable images use browser revalidation and a Vercel CDN lifetime limited to the whole seconds remaining before `freshUntil`. Only those eligible images receive a final-byte SHA-256 ETag or a matching conditional 304; non-cacheable output and images with less than one second remaining receive neither. The HTTP layer checks freshness again after rendering rather than extending the snapshot's age.
+
+Failures retain their real non-2xx status. Image errors return JSON rather than a successful replacement card; valid `/embed` requests receive explanatory error HTML. Responses use restrictive CSP, `nosniff` and no-referrer headers. Only `/embed` permits cross-origin framing.
+
+The configurator generates stable URLs from configured `PUBLIC_BASE_URL`, never the request Host. It provides GitHub SVG/PNG, website image/iframe and visibly experimental AniList variants. The AniList standalone link is a fallback link, not evidence that a profile image works. Copy failures leave selectable snippets and visible manual-copy guidance.
 
 ## Data-layer behaviour
 
@@ -31,6 +61,26 @@ Snapshots default to 30 seconds of freshness and at most five minutes of retenti
 Owner-checked locks coordinate refreshes across instances. The upstream budget permits at most 60 attempts per rolling minute per operator API key, including failed attempts; the client budget permits 120 origin requests per rolling minute per HMAC-hashed address. These are application limits, not vendor-approved capacity guarantees. Deployments using the same API key must share its Redis budget store. In Vercel context, only the provider-supplied `x-vercel-forwarded-for` identity is eligible; local requests use the socket peer. Unknown production identities share one limited bucket, and image proxies can group legitimate requests behind one address.
 
 Last.fm requests have a four-second deadline and a one-MiB decoded-body limit. Redis operations have a one-second deadline and fail closed. The Redis adapter uses the SDK's command encoding with fixed-endpoint middleware because the pinned SDK's default HTTP transport cannot disable redirects. The middleware makes one request without redirects or retries and validates replies before use; it never falls back to the default transport.
+
+## Rendering
+
+`renderSvg()`, `renderPng()` and `renderEmbedPage()` accept supplied `WidgetData`, matching `WidgetOptions` and optional `{ now, report }` dependencies. They return an SVG string, PNG buffer or HTML string without querying Last.fm or Redis. Pass `null` for an explanatory unavailable presentation; it does not invent history or a successful fetch time. The HTTP layer retains the appropriate error status and `no-store` policy rather than treating an unavailable view as success.
+
+The browser-safe presentation module centralises labels, palettes, geometry and absolute UTC formatting. At `freshUntil`, rendering removes the active-playing indication and labels any saved current track "Last seen playing". At `expiresAt`, rendering hides all listening history. Both transitions preserve the original observation time. An already loaded image remains a snapshot; it cannot update its own state.
+
+Images reserve the requested history capacity even when fewer tracks exist. Logical height is `240 + 60 * count`; PNG dimensions are twice the logical dimensions, up to 1600 by 2880 pixels. SVG and PNG share local glyph paths from the bundled font, with no system-font loading or external image/font resources. Each format has a two-MiB output limit and fails explicitly when rendering cannot meet it.
+
+Image text uses measured glyph advances, offsets and overhangs, with grapheme-safe `...` truncation. Display-only NFC normalisation does not alter the supplied data. Unsupported image graphemes display `?` and emit a metadata-free diagnostic; full Unicode and colour-emoji coverage are not supported. SVG descriptions and HTML accessible text retain the original strings. Text that markup cannot preserve, such as NUL or lone surrogates, causes an explicit rendering failure rather than silent replacement.
+
+HTML includes an ordered history list, validated Last.fm links, semantic `time` elements, attribution and a small live-status region. `public/widget.css` supplies responsive system-font styling; unit checks keep its palette and geometry aligned with the shared constants. Initial content needs no JavaScript. An escaped, inert template contains only approved model fields for `/assets/browser/embed.js` to hydrate and then remove; it contains no executable inline script or expired listening history.
+
+## Live HTML refresh
+
+The controller polls `/api/recent` every 30 seconds while visible, with one timer and one request at a time. Requests have a 15-second deadline and a 64 KiB decoded-body limit. The browser validates the normalised API contract before updating text nodes and approved Last.fm links.
+
+Hiding the page cancels its timer and request. On return, the controller reclassifies the existing observation before refreshing once, unless a server retry deadline prevents it. Failures back off by 30, 60, 120 and then 300 seconds; longer valid `Retry-After` values take precedence, including those supplied with initial error HTML. Success resets the backoff.
+
+Freshness and retention deadlines advance independently of fetch completion. A stalled fetch or body cancellation cannot keep a track marked active indefinitely or retain history beyond its original expiry. Temporary failures never renew those deadlines; terminal or malformed responses clear the saved observation. Unchanged track/history content stays in place rather than being replaced on every status update.
 
 ## Module and configuration boundaries
 

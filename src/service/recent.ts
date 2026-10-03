@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { type AppConfig, SERVICE_LIMITS } from "../config.js";
 import { fetchRecentTracks } from "../lastfm/client.js";
+import { lastfmProfileUrl } from "../shared/links.js";
 import type { Snapshot, WidgetData } from "../shared/model.js";
 import { InvalidRequestError, parseRecentOptions, parseWidgetOptions } from "../shared/options.js";
 import { type SnapshotStore, storageOperation } from "../storage/types.js";
@@ -238,7 +239,7 @@ export async function getWidgetData(
     }
     const details = {
       user: snapshot.user,
-      profileUrl: `https://www.last.fm/user/${encodeURIComponent(snapshot.user)}`,
+      profileUrl: lastfmProfileUrl(snapshot.user),
       requestedCount: options.count,
       recentTracks: snapshot.recentTracks.slice(0, options.count),
       fetchedAt: snapshot.fetchedAt,

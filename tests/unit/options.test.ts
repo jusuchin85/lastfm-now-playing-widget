@@ -168,8 +168,11 @@ describe("presentation options", () => {
     expect(baseHeight + IMAGE_GEOMETRY.rowHeight * WIDGET_DEFAULTS.count).toBe(840);
     expect((baseHeight + IMAGE_GEOMETRY.rowHeight * 20) * IMAGE_GEOMETRY.pngScale).toBe(2880);
     expect(WIDGET_LIMITS.maxImageBytes).toBe(2_097_152);
+    expect(WIDGET_LIMITS.maxDataBytes).toBe(65_536);
+    expect(WIDGET_LIMITS.maxTrackFieldBytes).toBe(4_096);
     expect(POLLING_POLICY).toEqual({
       intervalMs: 30_000,
+      requestTimeoutMs: 15_000,
       backoffMs: [30_000, 60_000, 120_000, 300_000],
     });
   });

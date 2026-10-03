@@ -14,7 +14,7 @@ export const SERVICE_LIMITS = {
   lastfmTimeoutMs: 4_000,
   maxUpstreamBytes: 1_048_576,
   maxSnapshotBytes: 32_768,
-  maxTrackFieldBytes: 4_096,
+  maxTrackFieldBytes: WIDGET_LIMITS.maxTrackFieldBytes,
   freshMs: 30_000,
   retentionMs: 300_000,
   lockLeaseMs: 8_000,

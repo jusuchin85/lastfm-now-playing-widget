@@ -22,6 +22,8 @@ export const WIDGET_LIMITS = {
   maxUserLength: 64,
   maxUrlLength: 2048,
   maxImageBytes: 2_097_152,
+  maxDataBytes: 65_536,
+  maxTrackFieldBytes: 4_096,
 } as const;
 
 export const IMAGE_GEOMETRY = {
@@ -36,6 +38,7 @@ export const IMAGE_GEOMETRY = {
 
 export const POLLING_POLICY = {
   intervalMs: 30_000,
+  requestTimeoutMs: 15_000,
   backoffMs: [30_000, 60_000, 120_000, 300_000],
 } as const;
 

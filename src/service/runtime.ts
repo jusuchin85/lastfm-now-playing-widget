@@ -15,7 +15,12 @@ export interface Diagnostic {
     | "LASTFM_CACHE_POLICY_INVALID"
     | "STORAGE_FAILED"
     | "CLIENT_IDENTITY_UNKNOWN"
-    | "REFRESH_FAILED";
+    | "REFRESH_FAILED"
+    | "RENDER_FAILED"
+    | "RENDER_GLYPH_UNSUPPORTED"
+    | "RENDER_LINK_OMITTED"
+    | "HTTP_FAILED"
+    | "CONFIGURATION_FAILED";
   readonly requestId?: string;
   readonly durationMs?: number;
   readonly providerCode?: number;
