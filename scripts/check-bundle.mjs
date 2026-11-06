@@ -51,6 +51,11 @@ export function checkBundle({
     throw new Error("Missing vercel.json.");
   }
   const vercelConfig = JSON.parse(readFileSync(vercelJsonPath, "utf8"));
+  if (vercelConfig?.git?.deploymentEnabled !== false) {
+    throw new Error(
+      "vercel.json must configure git.deploymentEnabled: false (SHA-256 repo deploys via GitHub Actions + Vercel CLI).",
+    );
+  }
   const fnConfig = vercelConfig?.functions?.["src/index.ts"];
   if (!fnConfig || typeof fnConfig.maxDuration !== "number" || fnConfig.maxDuration > 15) {
     throw new Error("vercel.json must configure src/index.ts with maxDuration <= 15.");

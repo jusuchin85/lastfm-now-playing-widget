@@ -86,6 +86,19 @@ it("pins CI workflow actions to full commit SHAs with least-privilege permission
   expect(workflow).not.toContain("test:redis");
   expect(workflow).not.toContain("LASTFM_API_KEY");
   expect(workflow).not.toContain("UPSTASH_REDIS_REST_TOKEN");
+
+  const deployWorkflowPath = fileURLToPath(
+    new URL("../../.github/workflows/deploy-vercel.yml", import.meta.url),
+  );
+  const deployWorkflow = await readFile(deployWorkflowPath, "utf8");
+  expect(deployWorkflow).toContain("permissions:\n  contents: read");
+  expect(deployWorkflow).toContain("runs-on: ubuntu-24.04");
+  expect(deployWorkflow).toContain("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1");
+  expect(deployWorkflow).toContain("persist-credentials: false");
+  expect(deployWorkflow).toContain("actions/setup-node@820762786026740c76f36085b0efc47a31fe5020");
+  expect(deployWorkflow).toContain("npx --yes vercel@65.8.0");
+  expect(deployWorkflow).toContain("node scripts/check-bundle.mjs --require-vercel-output");
+  expect(deployWorkflow).toContain("deploy --prebuilt");
 });
 
 it("validates Vercel bundle packaging, static asset boundaries, and Linux native binding checks", async () => {

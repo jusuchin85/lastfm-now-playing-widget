@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": false
+  },
   "buildCommand": "npm run build && node scripts/check-bundle.mjs",
   "functions": {
     "src/index.ts": {
