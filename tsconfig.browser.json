@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "public/assets",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "composite": true,
+    "noResolve": true,
+    "declaration": true,
+    "tsBuildInfoFile": "node_modules/.cache/tsconfig.browser.tsbuildinfo"
+  },
+  "include": ["src/browser/**/*.ts", "src/shared/**/*.ts"]
+}
