@@ -47,7 +47,8 @@ export function updatePreview(root: HTMLElement, snippets: EmbedSnippets): void 
     status.textContent = "The preview could not load. Check the username or try again later.";
   };
   image.hidden = false;
-  image.src = snippets.urls.png;
+  const previewUrl = new URL(snippets.urls.png);
+  image.src = `${previewUrl.pathname}${previewUrl.search}`;
 }
 
 export function startConfigurator(root: HTMLElement): () => void {

@@ -59,6 +59,10 @@ test.describe("web configurator across browsers and viewports", () => {
     await expect(page.locator("#preview-status")).toHaveText(
       "PNG preview loaded. Profile caches may show an older snapshot.",
     );
+    await expect(page.locator("#widget-preview")).toHaveAttribute(
+      "src",
+      `/widget.png?user=demo&count=1&theme=light&width=${width}`,
+    );
     expect(dataRequests).toEqual([`/widget.png?user=demo&count=1&theme=light&width=${width}`]);
     expect(
       await page

@@ -15,7 +15,7 @@ All routes support `GET` and `HEAD`. `HEAD` returns the same status code, header
 
 ## Query Parameters
 
-Query validation runs before maintenance-mode or configuration gates on `/api/recent`, `/widget.svg`, `/widget.png` and `/embed`. Request URLs exceeding `2048` characters (`request.originalUrl.length > 2048`) are rejected with `414 URI Too Long` (`code: "INVALID_REQUEST"`). Request URLs containing whitespace, backslashes (`\`) or `#` fragments, duplicate or unknown query parameters, or invalid parameter values are rejected with `400 Bad Request` (`code: "INVALID_REQUEST"`).
+Request URLs exceeding `2048` characters (`request.originalUrl.length > 2048`) are rejected on all paths with `414 URI Too Long` (`code: "INVALID_REQUEST"`) before route or method dispatch. On `/api/recent`, `/widget.svg`, `/widget.png` and `/embed`, query validation runs before maintenance-mode or configuration gates: URLs containing whitespace, backslashes (`\`) or `#` fragments, duplicate or unknown query parameters, or invalid parameter values are rejected with `400 Bad Request` (`code: "INVALID_REQUEST"`).
 
 | Parameter | Routes | Default | Allowed Values |
 |---|---|---|---|
@@ -43,7 +43,7 @@ Query validation runs before maintenance-mode or configuration gates on `/api/re
     "artist": "Artist Name",
     "album": "Album Title",
     "url": "https://www.last.fm/music/Artist/_/Track",
-    "artworkDataUrl": "data:image/png;base64,..."
+    "artworkDataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
   },
   "lastSeenPlaying": null,
   "recentTracks": [
@@ -59,13 +59,13 @@ Query validation runs before maintenance-mode or configuration gates on `/api/re
 ```
 
 - `state` is one of `"playing"`, `"idle"`, `"empty"` or `"stale"` on `200 OK` JSON responses.
-- `nowPlaying` and `lastSeenPlaying` are `Track | null` (`{ title, artist, album, url, artworkDataUrl? }`), where an absent album is `""` (empty string, never `null`) and `playedAt` is not present. Each entry in `recentTracks` is a `PlayedTrack` (`{ title, artist, album, url, playedAt }`) with an ISO-8601 UTC `playedAt` timestamp.
+- `nowPlaying` and `lastSeenPlaying` are `Track | null` (`{ title, artist, album, url, artworkDataUrl? }`), where an absent album is `""` (empty string, never `null`), `playedAt` is not present, and `artworkDataUrl` is omitted when absent or set to a validated `data:image/png;base64,...` or `data:image/jpeg;base64,...` string (`<= 64 KiB` raw image bytes fetched server-side from `https://lastfm.freetls.fastly.net/i/u/...` for the active track). Each entry in `recentTracks` is a `PlayedTrack` (`{ title, artist, album, url, playedAt }`) with an ISO-8601 UTC `playedAt` timestamp.
 - When `state === "stale"`, `nowPlaying` is `null`, any previously active track is placed in `lastSeenPlaying` (rendered under `"Last seen playing"`), `recentTracks` retains only completed scrobbles, and `warning` is `"Saved listening data is stale; current playback is unconfirmed."` (otherwise `warning` is `null`).
 - Unavailable data never returns `200 OK` on `/api/recent`, `/widget.svg` or `/widget.png`; it returns a non-2xx JSON error envelope.
 
 ### Error Envelope (`4xx` / `5xx` JSON)
 
-All non-2xx responses on `/health`, `/api/recent`, `/widget.svg` and `/widget.png`, plus `400`/`404`/`405`/`414` on `/embed`, return `application/json; charset=utf-8` with `Cache-Control: no-store`:
+All non-2xx responses across all routes return `application/json; charset=utf-8` with `Cache-Control: no-store`, except valid `GET`/`HEAD` requests on `/embed` that fail downstream with `429`, `500`, `502` or `503` (which return an accessible HTML unavailable card while preserving the HTTP status code and `Retry-After` header):
 
 ```json
 {

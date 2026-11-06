@@ -120,14 +120,33 @@ describe("native PNG rendering", () => {
   });
 
   it("rasterises inline base64 Now Playing cover art without external resource resolution", () => {
+    const rendered = vi.spyOn(Resvg.prototype, "render");
+    const resources = vi.spyOn(Resvg.prototype, "imagesToResolve");
     const artworkDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
     const base = playingWidget(1);
+    const variant = { ...options, count: 1 };
+    renderPng({ ...base, nowPlaying: { ...base.nowPlaying } }, variant, dependencies());
+    const withoutCoverPixels = Buffer.from(rendered.mock.results[0]?.value.pixels ?? []);
+
     const bytes = renderPng(
       { ...base, nowPlaying: { ...base.nowPlaying, artworkDataUrl } },
-      { ...options, count: 1 },
+      variant,
       dependencies(),
     );
     expect(bytes.subarray(0, 8)).toEqual(signature);
+    expect(resources).toHaveReturnedWith([]);
+
+    const withCoverResult = rendered.mock.results[1]?.value;
+    expect(withCoverResult).toBeDefined();
+    // Cover art occupies logical (28..84, 84..140), which is (56..168, 168..280) at 2x zoom.
+    const sampleX = 112;
+    const sampleY = 224;
+    const pixelOffset = (sampleY * withCoverResult.width + sampleX) * 4;
+    const withCoverRgba = Array.from(withCoverResult.pixels.subarray(pixelOffset, pixelOffset + 4));
+    const withoutCoverRgba = Array.from(withoutCoverPixels.subarray(pixelOffset, pixelOffset + 4));
+    expect(withCoverRgba[0]).toBeGreaterThan(100);
+    expect(withCoverRgba[3]).toBe(255);
+    expect(withCoverRgba).not.toEqual(withoutCoverRgba);
   });
 });
