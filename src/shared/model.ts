@@ -3,6 +3,7 @@ export interface Track {
   readonly artist: string;
   readonly album: string;
   readonly url: string | null;
+  readonly artworkDataUrl?: string | null;
 }
 
 export interface PlayedTrack extends Track {

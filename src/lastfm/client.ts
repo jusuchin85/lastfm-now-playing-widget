@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { LASTFM_REQUEST, SERVICE_LIMITS } from "../config.js";
 import { ServiceError } from "../service/errors.js";
 import {
@@ -10,7 +11,109 @@ import {
 import type { Snapshot } from "../shared/model.js";
 import { InvalidRequestError, parseRecentOptions } from "../shared/options.js";
 import { parseRetryAfter } from "../shared/retry.js";
-import { deriveCachePolicy, normaliseRecentTracks } from "./normalise.js";
+import { deriveCachePolicy, extractCurrentArtworkUrl, normaliseRecentTracks } from "./normalise.js";
+
+const MAX_ARTWORK_BYTES = 16_384;
+
+function detectImageMimeType(bytes: Uint8Array): string | null {
+  if (
+    bytes.byteLength >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.byteLength >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return "image/gif";
+  }
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+async function fetchArtworkDataUrl(
+  artworkUrl: string,
+  fetcher: typeof fetch,
+  signal: AbortSignal,
+  report: Reporter,
+): Promise<string | null> {
+  try {
+    const response = await fetcher(new URL(artworkUrl), {
+      method: "GET",
+      redirect: "manual",
+      signal,
+      cache: "no-store",
+      headers: { Accept: "image/webp,image/png,image/jpeg,image/gif" },
+    });
+    if (!response.ok || response.body === null) {
+      report({ event: "LASTFM_ARTWORK_OMITTED" });
+      return null;
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        size += value.byteLength;
+        if (size > MAX_ARTWORK_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          report({ event: "LASTFM_ARTWORK_OMITTED" });
+          return null;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const mimeType = detectImageMimeType(bytes);
+    if (mimeType === null) {
+      report({ event: "LASTFM_ARTWORK_OMITTED" });
+      return null;
+    }
+    return `data:${mimeType};base64,${Buffer.from(bytes).toString("base64")}`;
+  } catch {
+    report({ event: "LASTFM_ARTWORK_OMITTED" });
+    return null;
+  }
+}
 
 export interface LastfmClientOptions {
   readonly apiKey: string;
@@ -143,7 +246,27 @@ export async function fetchRecentTracks(
         }
         const fetchedAt = clock.now();
         const policy = deriveCachePolicy(response.headers, fetchedAt, startedAt, report);
-        const snapshot = normaliseRecentTracks(body, user, fetchedAt, policy, report);
+        let snapshot = normaliseRecentTracks(body, user, fetchedAt, policy, report);
+        if (snapshot.nowPlaying !== null) {
+          const artworkUrl = extractCurrentArtworkUrl(body, report);
+          if (artworkUrl !== null) {
+            const artworkDataUrl = await fetchArtworkDataUrl(artworkUrl, fetcher, signal, report);
+            if (artworkDataUrl !== null) {
+              const candidate: Snapshot = {
+                ...snapshot,
+                nowPlaying: { ...snapshot.nowPlaying, artworkDataUrl },
+              };
+              if (
+                Buffer.byteLength(JSON.stringify(candidate), "utf8") <=
+                SERVICE_LIMITS.maxSnapshotBytes
+              ) {
+                snapshot = candidate;
+              } else {
+                report({ event: "LASTFM_ARTWORK_OMITTED" });
+              }
+            }
+          }
+        }
         report({ event: "LASTFM_FETCHED", durationMs: fetchedAt - startedAt });
         return snapshot;
       },

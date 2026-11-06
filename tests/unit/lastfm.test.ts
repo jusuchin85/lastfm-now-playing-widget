@@ -3,6 +3,7 @@ import { SERVICE_LIMITS } from "../../src/config.js";
 import { fetchRecentTracks, parseRetryAfter } from "../../src/lastfm/client.js";
 import {
   deriveCachePolicy,
+  extractCurrentArtworkUrl,
   normaliseRecentTracks,
   parseStoredSnapshot,
 } from "../../src/lastfm/normalise.js";
@@ -539,7 +540,100 @@ it("validates stored snapshots and strips unrecognised fields", () => {
     { expiresAt: "2026-10-01T00:05:00.001Z" },
     { nowPlaying: { ...snapshot.nowPlaying, url: "https://other.example" } },
     { nowPlaying: { ...snapshot.nowPlaying, url: `https://last.fm/${"x".repeat(4096)}` } },
+    {
+      nowPlaying: {
+        ...snapshot.nowPlaying,
+        artworkDataUrl: "https://lastfm.freetls.fastly.net/i/u/64s/a.png",
+      },
+    },
   ]) {
     expect(() => parseStoredSnapshot(JSON.stringify({ ...snapshot, ...changes }))).toThrow();
   }
+  const pngDataUrl =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const withArtwork = {
+    ...snapshot,
+    nowPlaying:
+      snapshot.nowPlaying === null ? null : { ...snapshot.nowPlaying, artworkDataUrl: pngDataUrl },
+  };
+  expect(parseStoredSnapshot(JSON.stringify(withArtwork))).toEqual(withArtwork);
+});
+
+describe("Now Playing cover art extraction and fetching", () => {
+  const samplePng = Uint8Array.from(
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  );
+
+  it("extracts the medium Last.fm CDN cover URL and ignores the default star placeholder", () => {
+    const fixture = getLastfmFixture("playing");
+    const first = fixture.recenttracks.track[0];
+    if (first === undefined) throw new Error("Missing current track fixture.");
+    Object.assign(first, {
+      image: [
+        {
+          size: "small",
+          "#text": "https://lastfm.freetls.fastly.net/i/u/34s/2a96cbd8b46e442fc41c2b86b821562f.png",
+        },
+        {
+          size: "medium",
+          "#text": "https://lastfm.freetls.fastly.net/i/u/64s/abcd1234abcd1234abcd1234abcd1234.jpg",
+        },
+      ],
+    });
+    expect(extractCurrentArtworkUrl(fixture)).toBe(
+      "https://lastfm.freetls.fastly.net/i/u/64s/abcd1234abcd1234abcd1234abcd1234.jpg",
+    );
+    Object.assign(first, {
+      image: [
+        {
+          size: "medium",
+          "#text": "https://lastfm.freetls.fastly.net/i/u/64s/2a96cbd8b46e442fc41c2b86b821562f.png",
+        },
+      ],
+    });
+    expect(extractCurrentArtworkUrl(fixture)).toBeNull();
+  });
+
+  it("fetches and base64-encodes valid Now Playing cover art, and fails open if artwork fails", async () => {
+    const fixture = getLastfmFixture("playing");
+    const first = fixture.recenttracks.track[0];
+    if (first === undefined) throw new Error("Missing current track fixture.");
+    Object.assign(first, {
+      image: [
+        {
+          size: "medium",
+          "#text": "https://lastfm.freetls.fastly.net/i/u/64s/abcd1234abcd1234abcd1234abcd1234.png",
+        },
+      ],
+    });
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(fixture))
+      .mockResolvedValueOnce(new Response(samplePng, { headers: { "Content-Type": "image/png" } }));
+    const report = vi.fn<Reporter>();
+    const result = await fetchRecentTracks("demo", {
+      apiKey: "synthetic-key",
+      fetch: fetcher,
+      report,
+      clock: new FakeClock(),
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(result.nowPlaying?.artworkDataUrl).toMatch(/^data:image\/png;base64,/u);
+
+    fetcher
+      .mockResolvedValueOnce(Response.json(fixture))
+      .mockResolvedValueOnce(new Response("not-an-image", { status: 200 }));
+    const fallback = await fetchRecentTracks("demo", {
+      apiKey: "synthetic-key",
+      fetch: fetcher,
+      report,
+      clock: new FakeClock(),
+    });
+    expect(fallback.nowPlaying?.title).toBe("Synthetic Current Signal");
+    expect(fallback.nowPlaying?.artworkDataUrl).toBeUndefined();
+    expect(report).toHaveBeenCalledWith({ event: "LASTFM_ARTWORK_OMITTED" });
+  });
 });

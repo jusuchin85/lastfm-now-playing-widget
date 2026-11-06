@@ -1,6 +1,6 @@
 import { type Reporter, reportDiagnostic } from "../service/runtime.js";
 import { parseWidgetData } from "../shared/decode.js";
-import { lastfmProfileUrl, safeLastfmUrl } from "../shared/links.js";
+import { lastfmProfileUrl, safeArtworkDataUrl, safeLastfmUrl } from "../shared/links.js";
 import { escapeHtml } from "../shared/markup.js";
 import type { Track, WidgetData } from "../shared/model.js";
 import type { WidgetOptions } from "../shared/options.js";
@@ -28,6 +28,24 @@ function trackTitle(track: Track, report: Reporter): string {
 
 function trackText(track: Track, report: Reporter): string {
   return `<p class="track-title">${trackTitle(track, report)}</p><p class="track-metadata"><bdi>${escapeHtml(formatTrackMetadata(track))}</bdi></p>`;
+}
+
+function currentTrackMarkup(track: Track | null, message: string, report: Reporter): string {
+  if (track === null) {
+    return `<div id="current-track"><p class="status-message">${escapeHtml(message)}</p></div>`;
+  }
+  const rawArtwork = track.artworkDataUrl;
+  const artwork =
+    rawArtwork === undefined || rawArtwork === null ? null : safeArtworkDataUrl(rawArtwork);
+  if (rawArtwork !== undefined && rawArtwork !== null && artwork === null) {
+    report({ event: "RENDER_LINK_OMITTED" });
+  }
+  const cover =
+    artwork === null
+      ? ""
+      : `<img id="current-cover" class="current-cover" src="${escapeHtml(artwork)}" alt="" width="40" height="40">`;
+  const classAttr = artwork === null ? "" : ' class="has-cover"';
+  return `<div id="current-track"${classAttr}>${cover}${trackText(track, report)}</div>`;
 }
 
 export function renderEmbedPage(
@@ -86,7 +104,7 @@ export function renderEmbedPage(
 </header>
 <section class="current-status" aria-labelledby="current-heading">
 <h2 id="current-heading">${escapeHtml(display.currentLabel)}</h2>
-<div id="current-track">${current === null ? `<p class="status-message">${escapeHtml(display.message)}</p>` : trackText(current, report)}</div>
+${currentTrackMarkup(current, display.message, report)}
 </section>
 <section class="recent-history" aria-labelledby="history-heading">
 <h2 id="history-heading">Recent tracks</h2>

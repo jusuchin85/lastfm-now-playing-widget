@@ -1,4 +1,5 @@
 import { type Reporter, reportDiagnostic } from "../service/runtime.js";
+import { safeArtworkDataUrl } from "../shared/links.js";
 import type { WidgetData } from "../shared/model.js";
 import { IMAGE_GEOMETRY, type WidgetOptions } from "../shared/options.js";
 import { FONT_SIZES, formatTrackMetadata, formatUtcTime } from "../shared/presentation.js";
@@ -60,6 +61,14 @@ function buildSvg(
   const definitions = new Map<number, string>();
   const left = IMAGE_GEOMETRY.padding;
   const contentWidth = dimensions.contentWidth;
+  const rawArtwork = current?.artworkDataUrl;
+  const artwork =
+    rawArtwork === undefined || rawArtwork === null ? null : safeArtworkDataUrl(rawArtwork);
+  if (rawArtwork !== undefined && rawArtwork !== null && artwork === null) {
+    report({ event: "RENDER_LINK_OMITTED" });
+  }
+  const currentTextLeft = artwork === null ? left + 12 : left + 80;
+  const currentTextWidth = artwork === null ? contentWidth - 24 : contentWidth - 92;
 
   function line(
     text: string,
@@ -92,43 +101,49 @@ function buildSvg(
       contentWidth,
     ),
     `<g id="current-status"><rect x="${left}" y="${dimensions.currentTop}" width="${contentWidth}" height="${IMAGE_GEOMETRY.currentTrackHeight}" rx="8" fill="${palette.background}" stroke="${palette.border}"/>`,
+    ...(artwork === null
+      ? []
+      : [
+          `<image id="current-cover" x="${left + 12}" y="${dimensions.currentTop + 12}" width="56" height="56" preserveAspectRatio="xMidYMid slice" clip-path="url(#current-cover-clip)" href="${escapeXml(artwork)}"/>`,
+          `<rect x="${left + 12}" y="${dimensions.currentTop + 12}" width="56" height="56" rx="6" fill="none" stroke="${palette.border}"/>`,
+        ]),
     line(
       display.currentLabel,
-      left + 12,
+      currentTextLeft,
       dimensions.currentTop + 19,
       FONT_SIZES.metadata,
       palette.accent,
-      contentWidth - 24,
+      currentTextWidth,
     ),
   ];
   if (current === null) {
     parts.push(
       line(
         display.message,
-        left + 12,
+        currentTextLeft,
         dimensions.currentTop + 45,
         FONT_SIZES.metadata,
         palette.secondary,
-        contentWidth - 24,
+        currentTextWidth,
       ),
     );
   } else {
     parts.push(
       line(
         current.title,
-        left + 12,
+        currentTextLeft,
         dimensions.currentTop + 42,
         FONT_SIZES.title,
         palette.foreground,
-        contentWidth - 24,
+        currentTextWidth,
       ),
       line(
         formatTrackMetadata(current),
-        left + 12,
+        currentTextLeft,
         dimensions.currentTop + 64,
         FONT_SIZES.metadata,
         palette.secondary,
-        contentWidth - 24,
+        currentTextWidth,
       ),
     );
   }
@@ -208,10 +223,15 @@ function buildSvg(
       contentWidth,
     ),
   );
-  const defs = Array.from(
-    definitions,
-    ([id, path]) => `<path id="glyph-${id}" d="${escapeXml(path)}"/>`,
-  ).join("");
+  const clipDef =
+    artwork === null
+      ? ""
+      : `<clipPath id="current-cover-clip"><rect x="${left + 12}" y="${dimensions.currentTop + 12}" width="56" height="56" rx="6"/></clipPath>`;
+  const defs =
+    clipDef +
+    Array.from(definitions, ([id, path]) => `<path id="glyph-${id}" d="${escapeXml(path)}"/>`).join(
+      "",
+    );
   const observation =
     display.fetchedAt === null ? "" : ` data-fetched-at="${escapeXml(display.fetchedAt)}"`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${dimensions.width}" height="${dimensions.height}" viewBox="0 0 ${dimensions.width} ${dimensions.height}" role="img" aria-labelledby="widget-title widget-description" data-state="${display.state}"${observation}>${accessible}<defs>${defs}</defs><g aria-hidden="true">${parts.join("")}</g></svg>`;

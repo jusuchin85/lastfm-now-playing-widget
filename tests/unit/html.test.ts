@@ -180,6 +180,18 @@ describe("initial HTML presentation", () => {
       report,
     });
     expect(report).not.toHaveBeenCalled();
+
+    const artworkDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const withCover = renderEmbedPage(
+      { ...data, nowPlaying: { ...data.nowPlaying, artworkDataUrl } },
+      options,
+      dependencies(),
+    );
+    expect(withCover).toContain('<div id="current-track" class="has-cover">');
+    expect(withCover).toContain(
+      `<img id="current-cover" class="current-cover" src="${artworkDataUrl}" alt="" width="40" height="40">`,
+    );
   });
 
   it("derives the requested profile URL and never serialises incidental credentials", () => {

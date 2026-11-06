@@ -12,7 +12,7 @@ export function applyResponseHeaders(response: Response, allowFraming = false): 
       "default-src 'none'",
       "script-src 'self'",
       "style-src 'self'",
-      "img-src 'self'",
+      "img-src 'self' data:",
       "connect-src 'self'",
       "font-src 'none'",
       "object-src 'none'",

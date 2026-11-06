@@ -1,5 +1,5 @@
 import { parseWidgetData } from "../shared/decode.js";
-import { safeLastfmUrl } from "../shared/links.js";
+import { safeArtworkDataUrl, safeLastfmUrl } from "../shared/links.js";
 import type { Track, WidgetData } from "../shared/model.js";
 import {
   POLLING_POLICY,
@@ -309,12 +309,29 @@ export function renderWidgetData(
   if (previous?.current !== currentKey) {
     const panel = requireElement(root, "div#current-track");
     if (current === null) {
+      panel.classList.remove("has-cover");
       const message = document.createElement("p");
       message.className = "status-message";
       message.textContent = display.message;
       panel.replaceChildren(message);
     } else {
-      panel.replaceChildren(...trackNodes(document, current));
+      const artwork =
+        current.artworkDataUrl === undefined || current.artworkDataUrl === null
+          ? null
+          : safeArtworkDataUrl(current.artworkDataUrl);
+      panel.classList.toggle("has-cover", artwork !== null);
+      if (artwork === null) {
+        panel.replaceChildren(...trackNodes(document, current));
+      } else {
+        const cover = document.createElement("img");
+        cover.id = "current-cover";
+        cover.className = "current-cover";
+        cover.src = artwork;
+        cover.alt = "";
+        cover.width = 40;
+        cover.height = 40;
+        panel.replaceChildren(cover, ...trackNodes(document, current));
+      }
     }
   }
   if (previous?.history !== historyKey) {

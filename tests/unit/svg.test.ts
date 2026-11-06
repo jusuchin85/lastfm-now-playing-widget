@@ -256,4 +256,32 @@ describe("SVG cards", () => {
     );
     expect(() => assertImageSize("\u65e5".repeat(700_000))).toThrow();
   });
+
+  it("renders inline base64 Now Playing cover art and omits non-data artwork URLs", () => {
+    const artworkDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const base = playingWidget();
+    const withCover: WidgetData = {
+      ...base,
+      nowPlaying: { ...base.nowPlaying, artworkDataUrl },
+    };
+    const svg = renderSvg(withCover, options, dependencies());
+    expect(svg).toContain('<clipPath id="current-cover-clip">');
+    expect(svg).toContain(`<image id="current-cover"`);
+    expect(svg).toContain(`href="${artworkDataUrl}"`);
+    const parsed = new Resvg(svg, { font: { loadSystemFonts: false }, logLevel: "off" });
+    expect(parsed.imagesToResolve()).toEqual([]);
+
+    const report = vi.fn();
+    const unsafeCover: WidgetData = {
+      ...base,
+      nowPlaying: {
+        ...base.nowPlaying,
+        artworkDataUrl: "https://lastfm.freetls.fastly.net/i/u/64s/external.png",
+      },
+    };
+    const stripped = renderSvg(unsafeCover, options, { now: RENDER_TIME, report });
+    expect(stripped).not.toContain("<image");
+    expect(report).toHaveBeenCalledWith({ event: "RENDER_LINK_OMITTED" });
+  });
 });

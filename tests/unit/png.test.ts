@@ -118,4 +118,16 @@ describe("native PNG rendering", () => {
     );
     expect(report.mock.calls).toEqual([[{ event: "RENDER_FAILED" }]]);
   });
+
+  it("rasterises inline base64 Now Playing cover art without external resource resolution", () => {
+    const artworkDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const base = playingWidget(1);
+    const bytes = renderPng(
+      { ...base, nowPlaying: { ...base.nowPlaying, artworkDataUrl } },
+      { ...options, count: 1 },
+      dependencies(),
+    );
+    expect(bytes.subarray(0, 8)).toEqual(signature);
+  });
 });

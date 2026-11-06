@@ -1,4 +1,4 @@
-import { lastfmProfileUrl, safeLastfmUrl } from "./links.js";
+import { lastfmProfileUrl, safeArtworkDataUrl, safeLastfmUrl } from "./links.js";
 import type { PlayedTrack, Track, WidgetData } from "./model.js";
 import { parseRecentOptions, type RecentOptions, WIDGET_LIMITS } from "./options.js";
 import { formatUtcTime } from "./presentation.js";
@@ -60,11 +60,21 @@ export function parseWidgetData(
     if (link !== null && url === null) {
       linkOmitted();
     }
+    const rawArtwork = raw.artworkDataUrl;
+    if (rawArtwork !== undefined && rawArtwork !== null && typeof rawArtwork !== "string") {
+      return invalid();
+    }
+    const artworkDataUrl =
+      rawArtwork === undefined || rawArtwork === null ? null : safeArtworkDataUrl(rawArtwork);
+    if (rawArtwork !== undefined && rawArtwork !== null && artworkDataUrl === null) {
+      linkOmitted();
+    }
     return {
       title: text(raw.title, true),
       artist: text(raw.artist, true),
       album: text(raw.album),
       url,
+      ...(artworkDataUrl === null ? {} : { artworkDataUrl }),
     };
   }
 

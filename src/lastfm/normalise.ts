@@ -2,7 +2,12 @@ import { Buffer } from "node:buffer";
 import { SERVICE_LIMITS } from "../config.js";
 import { ServiceError } from "../service/errors.js";
 import { type Reporter, reportDiagnostic } from "../service/runtime.js";
-import { safeLastfmUrl } from "../shared/links.js";
+import {
+  isDefaultLastfmArtworkUrl,
+  safeArtworkDataUrl,
+  safeLastfmImageUrl,
+  safeLastfmUrl,
+} from "../shared/links.js";
 import type { PlayedTrack, Snapshot, Track } from "../shared/model.js";
 import { parseRecentOptions, WIDGET_LIMITS } from "../shared/options.js";
 
@@ -199,6 +204,56 @@ export function normaliseRecentTracks(
   return snapshot;
 }
 
+export function extractCurrentArtworkUrl(
+  input: unknown,
+  report: Reporter = reportDiagnostic,
+): string | null {
+  if (!record(input) || !record(input.recenttracks)) {
+    return null;
+  }
+  const raw = input.recenttracks.track;
+  const records = Array.isArray(raw) ? raw : [raw];
+  const currentEntry = records.find(
+    (entry): entry is Record<string, unknown> =>
+      record(entry) &&
+      record(entry["@attr"]) &&
+      (entry["@attr"].nowplaying === "true" || entry["@attr"].nowplaying === true),
+  );
+  if (currentEntry === undefined || !Array.isArray(currentEntry.image)) {
+    return null;
+  }
+  const bySize = new Map<string, string>();
+  let fallback: string | null = null;
+  for (const item of currentEntry.image) {
+    if (!record(item) || typeof item["#text"] !== "string") {
+      continue;
+    }
+    const candidate = item["#text"].trim();
+    if (candidate === "" || isDefaultLastfmArtworkUrl(candidate)) {
+      continue;
+    }
+    if (typeof item.size === "string" && item.size !== "") {
+      bySize.set(item.size, candidate);
+    }
+    fallback ??= candidate;
+  }
+  const chosen =
+    bySize.get("medium") ?? bySize.get("large") ?? bySize.get("small") ?? fallback ?? null;
+  if (chosen === null) {
+    return null;
+  }
+  if (Buffer.byteLength(chosen, "utf8") > SERVICE_LIMITS.maxTrackFieldBytes) {
+    report({ event: "LASTFM_ARTWORK_OMITTED" });
+    return null;
+  }
+  const safe = safeLastfmImageUrl(chosen);
+  if (safe === null) {
+    report({ event: "LASTFM_ARTWORK_OMITTED" });
+    return null;
+  }
+  return safe;
+}
+
 function isoTime(value: unknown): value is string {
   if (typeof value !== "string") {
     return false;
@@ -217,6 +272,13 @@ function storedTrack(value: unknown): value is Track {
   if (typeof value.url === "string") {
     text(value.url);
   }
+  if (
+    value.artworkDataUrl !== undefined &&
+    value.artworkDataUrl !== null &&
+    safeArtworkDataUrl(value.artworkDataUrl) !== value.artworkDataUrl
+  ) {
+    return false;
+  }
   return (
     value.url === null || (typeof value.url === "string" && safeLastfmUrl(value.url) === value.url)
   );
@@ -227,7 +289,17 @@ function storedPlayedTrack(value: unknown): value is PlayedTrack {
 }
 
 function trackFields(track: Track): Track {
-  return { title: track.title, artist: track.artist, album: track.album, url: track.url };
+  const artworkDataUrl =
+    track.artworkDataUrl === undefined || track.artworkDataUrl === null
+      ? null
+      : safeArtworkDataUrl(track.artworkDataUrl);
+  return {
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    url: track.url,
+    ...(artworkDataUrl === null ? {} : { artworkDataUrl }),
+  };
 }
 
 /** Redis is a data boundary too; never trust a generic SDK cast as runtime validation. */

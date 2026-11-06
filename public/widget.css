@@ -104,6 +104,23 @@ a:focus-visible,
   line-height: 18px;
 }
 
+#current-track.has-cover {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+}
+
+.current-cover {
+  grid-row: 1 / span 2;
+  display: block;
+  inline-size: 40px;
+  block-size: 40px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  object-fit: cover;
+}
+
 .status-message {
   margin: 4px 0 0;
   color: var(--secondary);
