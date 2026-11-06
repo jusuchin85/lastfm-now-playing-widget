@@ -2,17 +2,17 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { normaliseRecentTracks } from "../../src/lastfm/normalise.js";
 import { getWidgetData } from "../../src/service/recent.js";
+import { type Clock, systemClock } from "../../src/service/runtime.js";
 import { getLastfmFixture } from "../fixtures/lastfm.js";
-import { FakeClock, FIXED_TIME } from "../helpers/fake-clock.js";
 import { serviceConfig } from "../helpers/service-fixture.js";
 import { createRedisTestHarness, type RedisTestHarness } from "./harness.js";
 
 describe("real Redis Lua lock and snapshot coordination (TEST-008, TEST-017)", () => {
-  let clock: FakeClock;
+  let clock: Clock;
   let harness: RedisTestHarness;
 
   beforeEach(() => {
-    clock = new FakeClock(FIXED_TIME);
+    clock = systemClock;
     harness = createRedisTestHarness(clock);
   });
 
@@ -36,12 +36,12 @@ describe("real Redis Lua lock and snapshot coordination (TEST-008, TEST-017)", (
     expect(await harness.storeB.deleteSnapshotIfOwner(lockKey, "token-b", snapshotKey)).toBe(false);
     expect(await harness.storeB.releaseRefreshLock(lockKey, "token-b")).toBe(false);
 
-    expect(
-      await harness.storeA.publishSnapshotIfOwner(lockKey, "token-a", snapshotKey, {
+    await expect(
+      harness.storeA.publishSnapshotIfOwner(lockKey, "token-a", snapshotKey, {
         ...snapshotA,
         cacheable: false,
       }),
-    ).toBe(false);
+    ).rejects.toMatchObject({ kind: "storage" });
 
     expect(
       await harness.storeA.publishSnapshotIfOwner(lockKey, "token-a", snapshotKey, snapshotA),

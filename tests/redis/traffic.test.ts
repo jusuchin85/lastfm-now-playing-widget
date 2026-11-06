@@ -4,9 +4,9 @@ import express from "express";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { configureApp } from "../../src/http/app.js";
 import { normaliseRecentTracks } from "../../src/lastfm/normalise.js";
+import { type Clock, systemClock } from "../../src/service/runtime.js";
 import { WIDGET_LIMITS } from "../../src/shared/options.js";
 import { getLastfmFixture } from "../fixtures/lastfm.js";
-import { FakeClock, FIXED_TIME } from "../helpers/fake-clock.js";
 import { serviceConfig } from "../helpers/service-fixture.js";
 import { createRedisTestHarness, type RedisTestHarness } from "./harness.js";
 
@@ -30,12 +30,12 @@ async function closeServer(server: Server): Promise<void> {
 }
 
 describe("multi-instance synthetic traffic suite backed by real Redis (TEST-020)", () => {
-  let clock: FakeClock;
+  let clock: Clock;
   let harness: RedisTestHarness;
   const servers: Server[] = [];
 
   beforeEach(() => {
-    clock = new FakeClock(FIXED_TIME);
+    clock = systemClock;
     harness = createRedisTestHarness(clock);
   });
 
@@ -194,7 +194,7 @@ describe("multi-instance synthetic traffic suite backed by real Redis (TEST-020)
       `${oversizedSvgServer.origin}/widget.svg?user=u_${batchTag}_1&count=1&width=600`,
       { headers: { "x-vercel-forwarded-for": "203.0.113.200" } },
     );
-    expect(overLimit.status).toBe(503);
+    expect(overLimit.status).toBe(500);
     const body = (await overLimit.json()) as { error: { code: string } };
     expect(body.error.code).toBe("RENDER_LIMIT_EXCEEDED");
   });

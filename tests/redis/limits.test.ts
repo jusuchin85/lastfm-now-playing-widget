@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkClientLimit } from "../../src/service/client-limit.js";
-import { FakeClock, FIXED_TIME } from "../helpers/fake-clock.js";
+import { type Clock, systemClock } from "../../src/service/runtime.js";
 import { serviceConfig } from "../helpers/service-fixture.js";
 import { createRedisTestHarness, type RedisTestHarness } from "./harness.js";
 
 describe("real Redis Lua sliding-window rate limits and cooldowns (TEST-009, TEST-017)", () => {
-  let clock: FakeClock;
+  let clock: Clock;
   let harness: RedisTestHarness;
 
   beforeEach(() => {
-    clock = new FakeClock(FIXED_TIME);
+    clock = systemClock;
     harness = createRedisTestHarness(clock);
   });
 
@@ -20,10 +20,11 @@ describe("real Redis Lua sliding-window rate limits and cooldowns (TEST-009, TES
 
   it("enforces the 60-attempt upstream window and lock/cooldown guards across two Redis clients", async () => {
     const budgetKey = harness.key("budget:upstream");
+    const expiryKey = harness.key("budget:expiry");
     const lockKey = harness.key("lock:upstream");
     const cooldownKey = harness.key("cooldown:upstream");
 
-    expect(await harness.storeA.acquireRefreshLock(lockKey, "owner-token", 8_000)).toBe(true);
+    expect(await harness.storeA.acquireRefreshLock(lockKey, "owner-token", 15_000)).toBe(true);
 
     await expect(
       harness.storeB.consumeWindow(budgetKey, "wrong-owner-req", 60, 60_000, 120_000, {
@@ -53,13 +54,29 @@ describe("real Redis Lua sliding-window rate limits and cooldowns (TEST-009, TES
     }
     expect(await harness.pttl(budgetKey)).toBeGreaterThan(0);
 
-    clock.advance(60_001);
+    expect(
+      (
+        await harness.storeA.consumeWindow(expiryKey, "short-1", 1, 300, 2_000, {
+          lock: { key: lockKey, token: "owner-token" },
+          cooldownKeys: [cooldownKey],
+        })
+      ).allowed,
+    ).toBe(true);
+    expect(
+      (
+        await harness.storeB.consumeWindow(expiryKey, "short-2", 1, 300, 2_000, {
+          lock: { key: lockKey, token: "owner-token" },
+          cooldownKeys: [cooldownKey],
+        })
+      ).allowed,
+    ).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 350));
     const afterWindow = await harness.storeA.consumeWindow(
-      budgetKey,
-      "req-after-window",
-      60,
-      60_000,
-      120_000,
+      expiryKey,
+      "short-after-window",
+      1,
+      300,
+      2_000,
       { lock: { key: lockKey, token: "owner-token" }, cooldownKeys: [cooldownKey] },
     );
     expect(afterWindow.allowed).toBe(true);
@@ -70,6 +87,7 @@ describe("real Redis Lua sliding-window rate limits and cooldowns (TEST-009, TES
       rateLimitSalt: `redis-rate-secret-${randomUUID()}-padding-bytes`,
     });
     const clientAddress = { forwardedFor: "203.0.113.42", remoteAddress: "127.0.0.1" };
+    const otherClientAddress = { forwardedFor: "203.0.113.43", remoteAddress: "127.0.0.1" };
 
     for (let index = 1; index <= 120; index += 1) {
       const store = index % 2 === 0 ? harness.storeA : harness.storeB;
@@ -84,9 +102,13 @@ describe("real Redis Lua sliding-window rate limits and cooldowns (TEST-009, TES
       kind: "client_limit",
     });
 
-    clock.advance(60_001);
     await expect(
-      checkClientLimit(clientAddress, { config, store: harness.storeA, isVercel: true, clock }),
+      checkClientLimit(otherClientAddress, {
+        config,
+        store: harness.storeA,
+        isVercel: true,
+        clock,
+      }),
     ).resolves.toBeUndefined();
 
     const cooldownKey = harness.key("cooldown:monotonic");

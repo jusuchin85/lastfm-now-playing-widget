@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Express, NextFunction, Request, Response } from "express";
+import { assertImageSize } from "../render/common.js";
 import { renderConfiguratorPage } from "../render/configurator.js";
 import { renderEmbedPage } from "../render/html.js";
 import { renderPng } from "../render/png.js";
@@ -138,6 +139,7 @@ export function configureApp(app: Express, dependencies: HttpDependencies | null
       }
       const image = path === "/widget.svg" || path === "/widget.png";
       if (image) {
+        assertImageSize(body);
         const etag = applyImageCaching(response, data, result.cacheable, now, body);
         if (etag !== null && matchesEtag(request.headers["if-none-match"], etag)) {
           response.statusCode = 304;
