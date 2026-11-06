@@ -53,4 +53,4 @@ local duration = math.max(current, tonumber(ARGV[1]))
 redis.call("SET", KEYS[1], "1", "PX", duration)
 return 1
 `,
-} as const;
+} as const

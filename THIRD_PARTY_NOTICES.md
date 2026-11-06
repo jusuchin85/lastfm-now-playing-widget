@@ -15,9 +15,9 @@ This repository bundles the unmodified `NotoSansCJKjp-Regular.otf` font file and
 
 ## 2. Direct Runtime Dependencies (`package.json`)
 
-| Package | Pinned Version | Licence |
-|---|---|---|
-| `@resvg/resvg-js` | `2.6.2` | MPL-2.0 |
-| `@upstash/redis` | `1.39.0` | MIT |
-| `express` | `5.2.1` | MIT |
-| `fontkit` | `2.0.4` | MIT |
+| Package           | Pinned Version | Licence |
+| ----------------- | -------------- | ------- |
+| `@resvg/resvg-js` | `2.6.2`        | MPL-2.0 |
+| `@upstash/redis`  | `1.39.0`       | MIT     |
+| `express`         | `5.2.1`        | MIT     |
+| `fontkit`         | `2.0.4`        | MIT     |

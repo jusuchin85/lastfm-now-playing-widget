@@ -1,20 +1,20 @@
 # Deployment and Operations Runbook
 
-> **Important**: Keep `SERVICE_ENABLED=false` until all Phase 6 (`#6`) gates — including the Last.fm API terms/attribution review (`TASK-021`), disposable Redis integration checks (`TEST-017`, `TEST-020`), Vercel preview bundle verification (`TEST-018`) and spend/usage alerts — are explicitly approved by the operator.
+> **Release Readiness (`TASK-023` / `TEST-021`, 2026-11-06)**: Production is deployed at `https://lastfm-now-playing-widget.vercel.app` via `.github/workflows/deploy-vercel.yml`, verified by `npm run test:redis` (`TEST-017`, `TEST-020`), `node scripts/check-bundle.mjs --require-vercel-output` (`TEST-018`), `npm run smoke` (`TASK-021`), and live profile checks on `https://github.com/jusuchin85` and `https://anilist.co/user/jusuchin85/` (`TASK-022` / `TEST-019`). Set `SERVICE_ENABLED=false` immediately if you need to pause all Last.fm and Redis traffic.
 
 ## 1. Required Environment Variables
 
 Configure these variables in `.env.local` for authorised local development or in Vercel Project Settings for preview/production deployments. Missing or invalid required values cause `loadConfig()` to fail closed so `/health` and data routes return `503 SERVICE_UNAVAILABLE`. Never commit real credentials or `.env.local` files.
 
-| Variable | Required | Description |
-|---|---|---|
-| `SERVICE_ENABLED` | Optional | `"true"` or `"false"` (defaults to `"false"`). Set to `"true"` only after all operator gates pass; when `"false"`, `/health` and data routes return `503 SERVICE_UNAVAILABLE` without calling Last.fm or Redis, while `/` remains readable. |
-| `PUBLIC_BASE_URL` | Yes | Canonical origin (`https://...` in production/preview, `http://127.0.0.1:3000` in development, or `http://127.0.0.1:3100` in test) with no path, query, fragment, credentials or trailing slash. Used for snippet generation; the service never trusts the incoming `Host` header. |
-| `LASTFM_API_KEY` | Yes | Non-empty Last.fm API key. Never logged or exposed to clients. |
-| `UPSTASH_REDIS_REST_URL` | Yes | `https://` endpoint for the shared Upstash Redis instance without credentials or fragment. Any deployment sharing a `LASTFM_API_KEY` must share the same Redis store so the 60/minute upstream budget is enforced globally. |
-| `UPSTASH_REDIS_REST_TOKEN` | Yes | Bearer token for the Upstash Redis REST endpoint. |
-| `RATE_LIMIT_SALT` | Yes | Secret salt (`>= 32` UTF-8 bytes of cryptographically random data, e.g. `openssl rand -hex 32`) used to HMAC-SHA256 hash client IP addresses before storing rate-limit keys. |
-| `CACHE_NAMESPACE` | Yes | Key namespace prefix (`1`–`64` lowercase ASCII characters matching `[a-z0-9_-]`, e.g. `prod` or `local-dev`) isolating snapshot, lock and rate-limit keys in Redis. |
+| Variable                   | Required | Description                                                                                                                                                                                                                                                                        |
+| -------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SERVICE_ENABLED`          | Optional | `"true"` or `"false"` (defaults to `"false"`). Set to `"true"` only after all operator gates pass; when `"false"`, `/health` and data routes return `503 SERVICE_UNAVAILABLE` without calling Last.fm or Redis, while `/` remains readable.                                        |
+| `PUBLIC_BASE_URL`          | Yes      | Canonical origin (`https://...` in production/preview, `http://127.0.0.1:3000` in development, or `http://127.0.0.1:3100` in test) with no path, query, fragment, credentials or trailing slash. Used for snippet generation; the service never trusts the incoming `Host` header. |
+| `LASTFM_API_KEY`           | Yes      | Non-empty Last.fm API key. Never logged or exposed to clients.                                                                                                                                                                                                                     |
+| `UPSTASH_REDIS_REST_URL`   | Yes      | `https://` endpoint for the shared Upstash Redis instance without credentials or fragment. Any deployment sharing a `LASTFM_API_KEY` must share the same Redis store so the 60/minute upstream budget is enforced globally.                                                        |
+| `UPSTASH_REDIS_REST_TOKEN` | Yes      | Bearer token for the Upstash Redis REST endpoint.                                                                                                                                                                                                                                  |
+| `RATE_LIMIT_SALT`          | Yes      | Secret salt (`>= 32` UTF-8 bytes of cryptographically random data, e.g. `openssl rand -hex 32`) used to HMAC-SHA256 hash client IP addresses before storing rate-limit keys.                                                                                                       |
+| `CACHE_NAMESPACE`          | Yes      | Key namespace prefix (`1`–`64` lowercase ASCII characters matching `[a-z0-9_-]`, e.g. `prod` or `local-dev`) isolating snapshot, lock and rate-limit keys in Redis.                                                                                                                |
 
 ### Dedicated Disposable Redis Test Variables (`npm run test:redis`)
 
@@ -34,6 +34,7 @@ node scripts/check-bundle.mjs
 ```
 
 `scripts/check-bundle.mjs` verifies that:
+
 - `vercel.json` configures `framework: "express"`, `git.deploymentEnabled: false`, `src/index.ts` with `maxDuration: 15` and `includeFiles: "assets/fonts/**"`, and revalidating `Cache-Control: public, max-age=0, must-revalidate` headers on `/widget.css`, `/site.css` and `/assets/*`.
 - `assets/fonts/NotoSansCJKjp-Regular.otf` matches the pinned upstream Git blob SHA-1 (`f56224957fb13a81b4c14bac34f2f058a017f9fb`).
 - `public/` contains compiled browser modules and stylesheets with zero server-only imports (`node:*`, `express`, `@upstash/redis`, `@resvg/resvg-js`, `fontkit`), zero `.ts` or `.map` files, and zero secret environment references.

@@ -1,6 +1,6 @@
 export function assertRenderableText(value: string): void {
   for (const character of value) {
-    const point = character.codePointAt(0);
+    const point = character.codePointAt(0)
     if (
       point === undefined ||
       !(
@@ -12,20 +12,22 @@ export function assertRenderableText(value: string): void {
         (point >= 0x10000 && point <= 0x10ffff)
       )
     ) {
-      throw new RangeError("Listening text contains a character that markup cannot preserve.");
+      throw new RangeError(
+        'Listening text contains a character that markup cannot preserve.',
+      )
     }
   }
 }
 
 export function escapeHtml(value: string): string {
-  assertRenderableText(value);
+  assertRenderableText(value)
   return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;")
-    .replaceAll("\r", "&#13;")
-    .replaceAll("\n", "&#10;")
-    .replaceAll("\t", "&#9;");
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+    .replaceAll('\r', '&#13;')
+    .replaceAll('\n', '&#10;')
+    .replaceAll('\t', '&#9;')
 }

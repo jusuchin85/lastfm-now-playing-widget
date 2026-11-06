@@ -1,103 +1,230 @@
 # lastfm-now-playing-widget
 
-Configurable Last.fm now-playing and recent-history widgets for profile pages and websites.
+[![CI](https://github.com/jusuchin85/lastfm-now-playing-widget/actions/workflows/ci.yml/badge.svg)](https://github.com/jusuchin85/lastfm-now-playing-widget/actions/workflows/ci.yml)
+[![Deploy to Vercel](https://github.com/jusuchin85/lastfm-now-playing-widget/actions/workflows/deploy-vercel.yml/badge.svg)](https://github.com/jusuchin85/lastfm-now-playing-widget/actions/workflows/deploy-vercel.yml)
+![Node.js 24.x](https://img.shields.io/badge/Node.js-24.x-339933?logo=nodedotjs&logoColor=fff)
+![TypeScript 7.0.2](https://img.shields.io/badge/TypeScript-7.0.2-3178C6?logo=typescript&logoColor=fff)
 
-The foundations for [#1](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/1), shared data layer for [#2](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/2), renderers for [#3](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/3), HTTP/browser features for [#4](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/4) and cross-browser E2E, Redis integration suites, CI workflow, documentation and Vercel packaging for [#5](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/5) are implemented locally. They include bounded Last.fm access, shared Redis coordination, SVG/PNG images, refreshing HTML and a configurator that generates platform-specific snippets.
+Configurable Last.fm **Now Playing** and recent-listening history widgets for **GitHub profile READMEs**, **AniList profiles**, and **personal websites**.
 
-See the [implementation plan](plan/feature-lastfm-widget-1.md) for progress and the remaining Phase 6 ([#6](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/6)) real-service verification, preview deployment and live platform compatibility checks. Prebuilt Vercel CLI deployments run via `.github/workflows/deploy-vercel.yml` (approved for SHA-256 Git compatibility and gated on `npm run verify`), while `SERVICE_ENABLED=false` keeps public traffic disabled until all Phase 6 gates pass, and AniList image support remains unverified.
+A single public data service renders three representations from one shared, Redis-coordinated Last.fm snapshot model:
 
-## Documentation
+- **Self-contained SVG (`/widget.svg`)** — Outlined glyph paths (`NotoSansCJKjp-Regular.otf`) and optional inline base64 Now Playing cover art, safe for GitHub Camo.
+- **Retina 2x PNG (`/widget.png`)** — Native `@resvg/resvg-js` raster snapshot (`640×600` to `1600×2880` px) verified for AniList profiles and image embeds.
+- **Live-refreshing HTML (`/embed`)** — Accessible, server-rendered HTML widget that polls `/api/recent` every 30 seconds while visible in a browser.
+
+Live production instance: [`https://lastfm-now-playing-widget.vercel.app`](https://lastfm-now-playing-widget.vercel.app)
+
+### Documentation Index
 
 - [HTTP API and Route Reference](docs/api.md)
 - [Embedding Guide (GitHub, AniList & Websites)](docs/embedding.md)
-- [Deployment and Operations Runbook](docs/deployment.md)
 - [Platform Compatibility Matrix](docs/compatibility.md)
+- [Deployment and Operations Runbook](docs/deployment.md)
+- [Implementation Plan & Specification](plan/feature-lastfm-widget-1.md)
 - [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 
-## Development
+---
 
-Use Node.js 24 and npm 11.6.2. Install the locked dependencies, install the pinned Playwright browsers (`chromium`, `firefox`, `webkit`) and run the full local verification gate:
+## Technology Stack
+
+All direct runtime and development dependencies are pinned to exact versions (`save-exact=true` in `.npmrc`):
+
+| Category                | Technology                  | Version                      | Purpose                                                      |
+| ----------------------- | --------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| **Runtime**             | Node.js                     | `24.x` (`.node-version: 24`) | Server & build runtime (ES2024 modules)                      |
+| **Package Manager**     | npm                         | `11.6.2`                     | Locked dependency management                                 |
+| **Language**            | TypeScript                  | `7.0.2`                      | Strict server, browser & test compilation                    |
+| **HTTP Framework**      | Express                     | `5.2.1`                      | Route dispatch, headers & Vercel entry point                 |
+| **Shared Coordination** | `@upstash/redis`            | `1.39.0`                     | Fixed-endpoint REST/Lua snapshots, locks & rate budgets      |
+| **Font Layout & Paths** | `fontkit`                   | `2.0.4`                      | OpenType glyph metrics & SVG `<path>` outline extraction     |
+| **PNG Rasteriser**      | `@resvg/resvg-js`           | `2.6.2`                      | Native 2x SVG-to-PNG rendering with system fonts disabled    |
+| **Bundled CJK Font**    | `NotoSansCJKjp-Regular.otf` | Commit `f8d15753`            | ASCII, Latin-1, Japanese Kana & CJK Unified Ideographs       |
+| **Static Analysis**     | `@biomejs/biome`            | `2.5.15`                     | Linting & import sorting (`biome.json`)                      |
+| **Unit & Redis Tests**  | Vitest                      | `5.0.3`                      | Offline unit test suite & disposable Redis integration suite |
+| **Browser E2E Tests**   | `@playwright/test`          | `1.63.0`                     | Chromium, Firefox & WebKit verification (`320` & `600` px)   |
+| **Dev Runner**          | `tsx`                       | `4.23.15`                    | Local watch server (`scripts/dev.ts`)                        |
+
+---
+
+## Project Architecture
+
+The application strictly separates **request validation**, **upstream provider access**, **shared Redis coordination**, **pure presentation/rendering**, and **HTTP/browser transport**:
+
+```mermaid
+flowchart LR
+  Client["GitHub Camo / AniList / Browser"] --> HTTP["Express HTTP Layer\n(src/http/app.ts)"]
+  HTTP --> Limit["Client IP Rate Limiter\n120 req / 60s (HMAC-SHA256)"]
+  Limit --> Service["Snapshot Orchestrator\n(src/service/recent.ts)"]
+  Service <--> Redis[("Upstash Redis\nSnapshots, Single-Flight Locks,\n60/min Upstream Budget")]
+  Service --> LastFM["Last.fm API + Fastly CDN\n(src/lastfm/client.ts)"]
+  Service --> Render["Pure Renderers (src/render/*)\n• /widget.svg (fontkit paths)\n• /widget.png (@resvg/resvg-js 2x)\n• /embed (HTML + /assets/browser/embed.js)\n• /api/recent (JSON)"]
+```
+
+### HTTP Routes
+
+| Route         | Content-Type                      | Framing             | Description                                                                                                          |
+| ------------- | --------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `/`           | `text/html; charset=utf-8`        | `DENY`              | Web configurator with explicit-submit PNG preview and copyable platform snippets.                                    |
+| `/health`     | `application/json; charset=utf-8` | `DENY`              | Process and configuration readiness check (`200` when enabled, `503` when disabled). Never queries Last.fm or Redis. |
+| `/api/recent` | `application/json; charset=utf-8` | `DENY`              | Normalised `WidgetData` JSON for `user` and optional `count` (`1..20`, default `10`).                                |
+| `/widget.svg` | `image/svg+xml; charset=utf-8`    | `DENY`              | Self-contained SVG snapshot with outlined glyph paths and optional inline base64 Now Playing cover art.              |
+| `/widget.png` | `image/png`                       | `DENY`              | Native 2x PNG snapshot (`640×600` to `1600×2880` px) rasterised from the SVG layout.                                 |
+| `/embed`      | `text/html; charset=utf-8`        | `frame-ancestors *` | Server-rendered HTML widget with visible-page 30-second live polling.                                                |
+
+### Shared Cache & Rate-Limit Semantics
+
+- **Shared snapshot key**: Keyed by lowercase username (`count`, `theme`, `width` and output format share one cached snapshot of up to 20 completed scrobbles plus any active track).
+- **Freshness & retention**: Snapshots are fresh for **30 seconds** (`freshUntil`) and retained for up to **5 minutes** (`expiresAt`) for stale fallback during transient upstream errors.
+- **State transitions**: At `freshUntil`, any active track is demoted from `"Now playing"` to `"Last seen playing"`. At `expiresAt`, listening history is cleared.
+- **Atomic Redis Lua coordination**: Single-flight 5-second owner-checked refresh leases prevent cache stampedes; global upstream attempts are capped at **60/min** per API key, and client requests are capped at **120/min** per HMAC-SHA256 hashed IP.
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- **Node.js `24.x`** and **npm `11.6.2`**
+- _(Optional, for local live mode)_ A Last.fm API key and an Upstash Redis REST database
+- _(On GitHub-managed macOS workstations)_ Use `gh cfs -- npm ...` when fetching packages from the registry
+
+### Installation
 
 ```sh
 npm ci
 npx playwright install chromium firefox webkit
-npm run verify
-node scripts/check-bundle.mjs
 ```
 
-`npm run verify` runs `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run build` and `npm run test:e2e`. These checks need no real Last.fm or Redis credentials:
-- Unit tests (`npm run test:unit`) use invented listening metadata, fake clocks and shared in-memory store clients while blocking live fetches and socket connections.
-- Browser E2E tests (`npm run test:e2e`) start `tests/serve-fixture.ts` on `http://127.0.0.1:3100` with outbound network access disabled and exercise `/`, `/embed`, `/widget.svg`, `/widget.png` and `/api/recent` across Chromium, Firefox and WebKit at `320x960` and `600x960`.
-- Real Redis integration tests (`npm run test:redis`) exercise the Lua scripts and multi-instance coordination (`tests/redis/*.test.ts`) against a dedicated disposable Upstash Redis test database configured via `TEST_UPSTASH_REDIS_REST_URL` and `TEST_UPSTASH_REDIS_REST_TOKEN`.
+### Environment Configuration (`.env.local`)
 
-For authorised local service use, populate `.env.local` from the settings documented in `.env.example`, use `PUBLIC_BASE_URL=http://127.0.0.1:3000`, then run:
+Copy `.env.example` to `.env.local` for local development (`npm run dev`). All offline tests (`npm run verify`) run with synthetic fixtures and do **not** require `.env.local`:
+
+```sh
+SERVICE_ENABLED=true
+PUBLIC_BASE_URL=http://127.0.0.1:3000
+LASTFM_API_KEY=your_lastfm_api_key
+UPSTASH_REDIS_REST_URL=https://your-instance.upstash.io
+UPSTASH_REDIS_REST_TOKEN=your_upstash_redis_rest_token
+RATE_LIMIT_SALT=at_least_32_bytes_of_random_secret_material
+CACHE_NAMESPACE=local-dev
+```
+
+### Running Locally
 
 ```sh
 npm run build
 npm run dev
 ```
 
-The development launcher requires `.env.local`, loads it before importing the application and serves static assets on `127.0.0.1:3000`. Rebuild after changing browser/shared source files. Keep `SERVICE_ENABLED=false` until the required configuration and public-use approvals are in place; the disabled configurator remains readable and makes no Last.fm calls.
+This starts the local server on `http://127.0.0.1:3000`.
 
-## HTTP routes and configuration
+---
 
-| Route | Purpose |
-|-------|---------|
-| `/` | Configurator with an explicit-submit PNG preview and copyable snippets. Initial loading does not query Last.fm. |
-| `/health` | Process/configuration readiness only; does not query Last.fm or claim upstream health. |
-| `/api/recent` | Normalised JSON for `user` and optional `count`. |
-| `/widget.svg` | Self-contained SVG snapshot. |
-| `/widget.png` | Native 2x PNG snapshot. |
-| `/embed` | Server-rendered HTML with visible-page refresh. |
+## Project Structure
 
-Image/embed routes also accept `theme=dark|light` and `width=320|480|600|800`. History count defaults to 10 and accepts 1 through 20. All routes support GET and HEAD; HEAD has the same status, headers and limits but no response body. Unknown paths return 404, unsupported methods return 405, and invalid parameters remain errors even in maintenance or configuration-failure states.
+```text
+├── .github/workflows/
+│   ├── ci.yml                  # Ubuntu 24.04 + Node 24 verification pipeline (lint, typecheck, unit, build, E2E)
+│   └── deploy-vercel.yml       # SHA-256 Git compatible prebuilt Vercel deployment workflow
+├── assets/fonts/
+│   ├── NotoSansCJKjp-Regular.otf # Pinned CJK OpenType font for deterministic SVG/PNG text paths
+│   ├── OFL.txt                 # SIL Open Font License 1.1
+│   └── provenance.json         # Upstream commit & SHA-1 Git blob provenance
+├── docs/
+│   ├── api.md                  # Route, query parameter, JSON & error contracts
+│   ├── compatibility.md        # Measured GitHub, AniList & browser compatibility matrix
+│   ├── deployment.md           # Environment variables, Vercel prebuilt pipeline & runbook
+│   └── embedding.md            # Platform embedding snippets & layout notes
+├── plan/
+│   └── feature-lastfm-widget-1.md # Architecture, requirements & phase completion records
+├── public/
+│   ├── site.css                # Configurator stylesheet
+│   └── widget.css              # Live HTML embed stylesheet (aligned with presentation tokens)
+├── scripts/
+│   ├── check-bundle.mjs        # Verifies public/ boundaries, font SHA-1 & .vercel/output native binding
+│   ├── dev.ts                  # Local development server (127.0.0.1:3000)
+│   └── smoke.mjs               # Remote deployment smoke test runner
+├── src/
+│   ├── browser/                # Client-only TypeScript compiled to public/assets/browser/
+│   ├── http/                   # Express app, security headers, caching & error responses
+│   ├── lastfm/                 # Bounded Last.fm client, cover-art verifier & payload normaliser
+│   ├── render/                 # Pure SVG, PNG, HTML embed & configurator renderers
+│   ├── service/                # Snapshot orchestration, client rate limiter, runtime & errors
+│   ├── shared/                 # Browser-safe contracts, options, presentation tokens & snippets
+│   ├── storage/                # Upstash Redis fixed-endpoint adapter & Lua scripts
+│   ├── config.ts               # Fail-closed environment configuration loader
+│   └── index.ts                # Default-exported Express instance for Vercel Node 24 runtime
+└── tests/
+    ├── e2e/                    # Playwright tests (Chromium, Firefox, WebKit at 320px & 600px)
+    ├── fixtures/               # Synthetic Last.fm payloads
+    ├── helpers/                # FakeClock, FakeStore, HTTP/render/service test harnesses
+    ├── redis/                  # Disposable Upstash Redis multi-client & concurrency suites
+    └── unit/                   # 19 offline Vitest unit test suites (1,083 tests)
+```
 
-JSON, HTML, stale images and errors use `no-store`. Fresh cacheable images use browser revalidation and a Vercel CDN lifetime limited to the whole seconds remaining before `freshUntil`. Only those eligible images receive a final-byte SHA-256 ETag or a matching conditional 304; non-cacheable output and images with less than one second remaining receive neither. The HTTP layer checks freshness again after rendering rather than extending the snapshot's age.
+---
 
-Failures retain their real non-2xx status. Image errors return JSON rather than a successful replacement card; valid `/embed` requests receive explanatory error HTML. Responses use restrictive CSP, `nosniff` and no-referrer headers. Only `/embed` permits cross-origin framing.
+## Key Features
 
-The configurator generates stable URLs from configured `PUBLIC_BASE_URL`, never the request Host. It provides GitHub SVG/PNG, website image/iframe and visibly experimental AniList variants. The AniList standalone link is a fallback link, not evidence that a profile image works. Copy failures leave selectable snippets and visible manual-copy guidance.
+- **Universal Platform Coverage**:
+  - **GitHub Profile `README.md`**: Verified linked SVG (`github-svg`) and 2x PNG (`github-png`) through GitHub Camo.
+  - **AniList Profile (`About`)**: Verified linked Markdown 2x PNG (`anilist-markdown-png`), plus experimental native/SVG candidates and a standalone link fallback.
+  - **Websites & Blogs**: Responsive, live-polling HTML `<iframe>` (`/embed`) and linked `<img>` snippets.
+- **Inline Static Now Playing Cover Art**: Fetches active-track thumbnails server-side from `https://lastfm.freetls.fastly.net/i/u/...` (`<= 64 KiB`, 1.5s deadline), verifies static PNG/JPEG magic bytes (rejecting GIFs and animated PNG `acTL` chunks), and embeds a self-contained `data:image/(png|jpeg);base64,...` URI.
+- **Deterministic CJK & Latin Typography**: Converts text to measured SVG `<path>` outlines with grapheme-safe `...` truncation using `fontkit` and `NotoSansCJKjp-Regular.otf` — zero external font requests or system-font discrepancies.
+- **Accessible & Resilient Live Embed**: Works with JavaScript disabled on initial load; when visible, polls `/api/recent` every 30s, pauses when hidden, honours `Retry-After` headers, and demotes/expires stale playback state on schedule.
+- **Interactive Web Configurator (`/`)**: Generates deterministic URLs from `PUBLIC_BASE_URL` with live PNG preview and keyboard-accessible clipboard copy controls.
 
-## Data-layer behaviour
+---
 
-`getWidgetData()` validates the original request URL, applies the client limit and obtains a shared snapshot before selecting the requested history count. The default is ten completed scrobbles in addition to any current track. Count, theme, width and format do not partition the snapshot cache.
+## Development Workflow
 
-Snapshots default to 30 seconds of freshness and at most five minutes of retention from the successful fetch. Upstream cache directives can shorten or prohibit reuse. Stale output never labels a track as currently playing, and a failed refresh never renews the original timestamps. Terminal provider errors discard retained history; a non-cacheable success serves only its initiating request.
+- **Branching**: Create feature/fix branches from `main` using `git new jusuchin85/$(date +"%Y-%m-%d")_<topic>`.
+- **Verification Gate**: Run `npm run verify && node scripts/check-bundle.mjs` before every commit.
+- **CI Pipeline (`.github/workflows/ci.yml`)**: Runs on every push to `main` and pull request on `ubuntu-24.04` with Node.js 24, pinned full-length action commit SHAs, `permissions: contents: read`, and zero live secrets.
+- **Prebuilt Vercel Deployment (`.github/workflows/deploy-vercel.yml`)**: Because this repository uses Git's `sha256` object format (`extensions.objectformat=sha256`), GitHub Actions checks out the repo natively, runs `npm run verify`, executes `vercel build`, validates the packaged Linux function via `node scripts/check-bundle.mjs --require-vercel-output`, and deploys via `vercel deploy --prebuilt`.
 
-Owner-checked locks coordinate refreshes across instances. The upstream budget permits at most 60 attempts per rolling minute per operator API key, including failed attempts; the client budget permits 120 origin requests per rolling minute per HMAC-hashed address. These are application limits, not vendor-approved capacity guarantees. Deployments using the same API key must share its Redis budget store. In Vercel context, only the provider-supplied `x-vercel-forwarded-for` identity is eligible; local requests use the socket peer. Unknown production identities share one limited bucket, and image proxies can group legitimate requests behind one address.
+---
 
-Last.fm requests have a four-second deadline and a one-MiB decoded-body limit. When a track is actively playing and advertises a non-placeholder image on `https://lastfm.freetls.fastly.net/i/u/...`, the server fetches that thumbnail with a 1.5-second deadline and a 64-KiB byte limit, verifies PNG/JPEG magic bytes, and embeds it as a `data:image/png;base64,...` or `data:image/jpeg;base64,...` URL on `nowPlaying.artworkDataUrl` (failing open to `null` if unavailable). Redis operations have a one-second deadline and fail closed. The Redis adapter uses the SDK's command encoding with fixed-endpoint middleware because the pinned SDK's default HTTP transport cannot disable redirects. The middleware makes one request without redirects or retries and validates replies before use; it never falls back to the default transport.
+## Coding Standards
 
-## Rendering
+- **Strict TypeScript Isolation**:
+  - `tsconfig.server.json` compiles server code into `dist/`.
+  - `tsconfig.browser.json` compiles `src/browser/**` and `src/shared/**` into `public/assets/` with `composite: true` and `noResolve: true`, preventing any server module or Node built-in from leaking into client assets at compile time.
+  - Compiler flags include `strict: true`, `noUncheckedIndexedAccess: true`, `exactOptionalPropertyTypes: true`, `verbatimModuleSyntax: true`, and `isolatedModules: true`.
+- **Formatting & Linting (`biome.json` & Prettier)**: Formatted with Prettier (`singleQuote: true`, `semi: false`, `80` line width) and linted via `@biomejs/biome@2.5.15` (`npm run lint`) with automatic import sorting.
+- **Security & Privacy Invariants**:
+  - Context-specific escaping (`escapeXml`, `escapeHtml`) for all untrusted Last.fm strings; browser DOM updates use `createElement` and `textContent` only.
+  - All outbound requests (`Last.fm`, `Fastly CDN`, `Upstash Redis`) enforce `https:`, `redirect: "error"`, single-attempt non-retrying execution, strict timeouts, and byte-bounded response readers.
+  - Structured logs emit only metadata-free JSON event codes and HTTP statuses — never usernames, track titles, IP addresses, or secrets.
+- **Language & Commit Conventions**: AU English throughout documentation, UI copy, and commit messages. Commits follow Conventional Commits (`<type>(frontend|backend|config): <subject>`, max 50-character subject, 72-character body wrap).
 
-`renderSvg()`, `renderPng()` and `renderEmbedPage()` accept supplied `WidgetData`, matching `WidgetOptions` and optional `{ now, report }` dependencies. They return an SVG string, PNG buffer or HTML string without querying Last.fm or Redis. Pass `null` for an explanatory unavailable presentation; it does not invent history or a successful fetch time. The HTTP layer retains the appropriate error status and `no-store` policy rather than treating an unavailable view as success.
+---
 
-The browser-safe presentation module centralises labels, palettes, geometry and absolute UTC formatting. At `freshUntil`, rendering removes the active-playing indication and labels any saved current track "Last seen playing". At `expiresAt`, rendering hides all listening history. Both transitions preserve the original observation time. An already loaded image remains a snapshot; it cannot update its own state.
+## Testing
 
-Images reserve the requested history capacity even when fewer tracks exist. Logical height is `240 + 60 * count`; PNG dimensions are twice the logical dimensions, up to 1600 by 2880 pixels. SVG and PNG share local glyph paths from the bundled font and optional inline `data:image/png;base64,...` / `data:image/jpeg;base64,...` Now Playing cover art, with no system-font loading or external image/font resources. Each format has a two-MiB output limit and fails explicitly when rendering cannot meet it.
+| Command              | Scope                   | Description                                                                                                                                                                                                                                         |
+| -------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run verify`     | Full local gate         | Runs `lint`, `typecheck`, `test:unit`, `build`, and `test:e2e` offline with zero external network calls.                                                                                                                                            |
+| `npm run test:unit`  | `tests/unit/*.test.ts`  | **1,083 unit tests** across 19 files covering option validation, Last.fm normalisation, static cover-art verification, Redis Lua semantics via `FakeStore`, SVG/PNG/HTML rendering, font SHA-1 provenance, HTTP headers/ETags, and browser polling. |
+| `npm run test:e2e`   | `tests/e2e/*.spec.ts`   | **54 Playwright tests** across Chromium, Firefox, and WebKit at `320×960` and `600×960` against `tests/serve-fixture.ts` (verifies zero horizontal overflow, `>= 4.5:1` contrast, XML/PNG decoding, keyboard navigation, and live polling).         |
+| `npm run test:redis` | `tests/redis/*.test.ts` | Multi-client integration and 20-request concurrency/stampede tests against a dedicated disposable Upstash Redis database (`TEST_UPSTASH_REDIS_REST_URL`).                                                                                           |
+| `npm run smoke`      | `scripts/smoke.mjs`     | Live deployment verification across `/`, `/health`, `/api/recent`, `/widget.svg`, `/widget.png`, and `/embed`.                                                                                                                                      |
 
-Image text uses measured glyph advances, offsets and overhangs, with grapheme-safe `...` truncation. Display-only NFC normalisation does not alter the supplied data. Unsupported image graphemes display `?` and emit a metadata-free diagnostic; full Unicode and colour-emoji coverage are not supported. SVG descriptions and HTML accessible text retain the original strings. Text that markup cannot preserve, such as NUL or lone surrogates, causes an explicit rendering failure rather than silent replacement.
+---
 
-HTML includes an ordered history list, validated Last.fm links, semantic `time` elements, attribution and a small live-status region. `public/widget.css` supplies responsive system-font styling; unit checks keep its palette and geometry aligned with the shared constants. Initial content needs no JavaScript. An escaped, inert template contains only approved model fields for `/assets/browser/embed.js` to hydrate and then remove; it contains no executable inline script or expired listening history.
+## Contributing
 
-## Live HTML refresh
+1. Review the [implementation plan](plan/feature-lastfm-widget-1.md) and existing exemplars in `src/render/`, `src/service/recent.ts`, and `tests/helpers/` (`FakeClock`, `FakeStore`, `service-fixture.ts`, `render-fixture.ts`).
+2. Keep renderers pure (accepting `WidgetData | null` and `WidgetOptions` without network or storage side effects) and inject clock/store/provider dependencies for deterministic testing.
+3. Ensure `npm run verify` and `node scripts/check-bundle.mjs` pass cleanly before committing.
 
-The controller polls `/api/recent` every 30 seconds while visible, with one timer and one request at a time. Requests have a 15-second deadline and a 64 KiB decoded-body limit. The browser validates the normalised API contract before updating text nodes and approved Last.fm links.
+---
 
-Hiding the page cancels its timer and request. On return, the controller reclassifies the existing observation before refreshing once, unless a server retry deadline prevents it. Failures back off by 30, 60, 120 and then 300 seconds; longer valid `Retry-After` values take precedence, including those supplied with initial error HTML. Success resets the backoff.
+## License
 
-Freshness and retention deadlines advance independently of fetch completion. A stalled fetch or body cancellation cannot keep a track marked active indefinitely or retain history beyond its original expiry. Temporary failures never renew those deadlines; terminal or malformed responses clear the saved observation. Unchanged track/history content stays in place rather than being replaced on every status update.
+This repository is a private project (`"private": true` in `package.json`).
 
-## Module and configuration boundaries
-
-Server modules compile into `dist/`; browser/shared modules compile into `public/assets/`. Both output directories are ignored by Git. The browser TypeScript project uses an explicit file list, `composite` and `noResolve` to reject server-source and server-dependency imports before emission.
-
-`loadConfig()` accepts an injected environment and validates required settings without making network requests. It defaults `SERVICE_ENABLED` to `false`, but still rejects missing required configuration. `.env.example` documents the settings and deliberately contains no working credentials; `.env.local` and other secret-bearing environment files are ignored.
-
-The operator must supply a rate-limit salt with at least 32 cryptographically random bytes. Validation checks its UTF-8 byte length, not its actual entropy.
-
-## Font provenance
-
-The unmodified `NotoSansCJKjp-Regular.otf` includes its original copyright metadata. Its complete [SIL Open Font License](assets/fonts/OFL.txt) and [pinned provenance](assets/fonts/provenance.json) accompany it.
-
-The font test checks the exact byte length and upstream SHA-1 Git blob IDs for both the font and licence. It computes those identities explicitly because this local repository uses SHA-256 Git objects; a local `git hash-object` result is not directly comparable to the upstream SHA-1 ID.
+- **Bundled Font**: `assets/fonts/NotoSansCJKjp-Regular.otf` is distributed under the [SIL Open Font License, Version 1.1](assets/fonts/OFL.txt).
+- **Third-Party Software**: See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for direct runtime dependency licences (`MIT`, `MPL-2.0`) and font provenance metadata.

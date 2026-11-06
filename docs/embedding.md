@@ -23,38 +23,57 @@ GitHub profile READMEs strip `<script>`, `<iframe>` and inline `<style>` tags du
 
 ## 2. AniList Profile (`About` Section)
 
-> **Verification status**: AniList image embedding is **unverified (experimental)** until the live platform verification gate (`TASK-022` / `TEST-019`) is completed against an authorised deployment. Do not treat generated strings as proof of platform support.
+> **Verification status**: **AniList Markdown image with PNG (`anilist-markdown-png`) is verified** on `https://anilist.co/user/jusuchin85/` (`2026-11-06`, `TASK-022` / `TEST-019`). The remaining three AniList image candidates (`anilist-native-png`, `anilist-native-svg`, `anilist-markdown-svg`) remain **unverified (experimental)**.
 
-The configurator outputs four ordered experimental image candidates for testing during `TASK-022`, plus a non-image fallback link:
+The configurator outputs the verified Markdown PNG snippet along with three experimental image candidates and a non-image fallback link:
 
 1. **AniList native `img(...)` with PNG (experimental)**:
+
    ```text
    [img(https://widget.example/widget.png?user=demo&count=10&theme=dark&width=600)](https://www.last.fm/user/demo)
    ```
-2. **AniList Markdown image with PNG (experimental)**:
+
+2. **AniList Markdown image with PNG (verified)**:
+
    ```markdown
    [![Last.fm activity for demo: current track and up to 10 completed scrobbles](https://widget.example/widget.png?user=demo&count=10&theme=dark&width=600)](https://www.last.fm/user/demo)
    ```
+
+   > **Layout tip**: At `count=10`, AniList's default `.about .content-wrap` `max-height` before hover/expansion can clip the bottom few pixels of the `Data from Last.fm` footer. Use `count=8` or `count=9` if you want the full footer visible before expanding the About box.
+
 3. **AniList native `img(...)` with SVG (experimental)**:
+
    ```text
    [img(https://widget.example/widget.svg?user=demo&count=10&theme=dark&width=600)](https://www.last.fm/user/demo)
    ```
+
 4. **AniList Markdown image with SVG (experimental)**:
+
    ```markdown
    [![Last.fm activity for demo: current track and up to 10 completed scrobbles](https://widget.example/widget.svg?user=demo&count=10&theme=dark&width=600)](https://www.last.fm/user/demo)
    ```
+
 5. **AniList standalone link (not an image)**:
+
    ```markdown
    [View demo's Last.fm activity](https://widget.example/embed?user=demo&count=10&theme=dark&width=600)
    ```
-   Use the standalone link if AniList rejects external dynamic image URLs or when you want visitors to open the live-refreshing HTML view.
+
+   Use the standalone link when you want visitors to open the live-refreshing HTML view in a separate tab.
 
 ## 3. Personal Websites and Blogs
 
 ### Live-refreshing `<iframe>` (`/embed`)
 
 ```html
-<iframe src="https://widget.example/embed?user=demo&amp;count=10&amp;theme=dark&amp;width=600" title="Last.fm activity for demo: current track and up to 10 completed scrobbles" width="600" height="840" loading="lazy" referrerpolicy="no-referrer"></iframe>
+<iframe
+  src="https://widget.example/embed?user=demo&amp;count=10&amp;theme=dark&amp;width=600"
+  title="Last.fm activity for demo: current track and up to 10 completed scrobbles"
+  width="600"
+  height="840"
+  loading="lazy"
+  referrerpolicy="no-referrer"
+></iframe>
 ```
 
 - Renders complete semantic HTML on first load (works with JavaScript disabled).
@@ -64,7 +83,15 @@ The configurator outputs four ordered experimental image candidates for testing 
 ### Linked `<img>` snapshot
 
 ```html
-<a href="https://www.last.fm/user/demo"><img src="https://widget.example/widget.png?user=demo&amp;count=10&amp;theme=dark&amp;width=600" alt="Last.fm activity for demo: current track and up to 10 completed scrobbles" width="600" height="840" loading="lazy" decoding="async"></a>
+<a href="https://www.last.fm/user/demo"
+  ><img
+    src="https://widget.example/widget.png?user=demo&amp;count=10&amp;theme=dark&amp;width=600"
+    alt="Last.fm activity for demo: current track and up to 10 completed scrobbles"
+    width="600"
+    height="840"
+    loading="lazy"
+    decoding="async"
+/></a>
 ```
 
 ## 4. Text and Unicode Limitations

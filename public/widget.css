@@ -1,5 +1,5 @@
 :root,
-[data-theme="dark"] {
+[data-theme='dark'] {
   color-scheme: dark;
   --background: #0d1117;
   --foreground: #e6edf3;
@@ -8,7 +8,7 @@
   --accent: #58a6ff;
 }
 
-[data-theme="light"] {
+[data-theme='light'] {
   color-scheme: light;
   --background: #ffffff;
   --foreground: #1f2328;
@@ -30,7 +30,12 @@
   --font-small: 12px;
   --history-count: 10;
   --widget-width: 600px;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   color: var(--foreground);
   background: var(--background);
 }
@@ -206,76 +211,76 @@ a:focus-visible,
   white-space: nowrap;
 }
 
-[data-width="320"] {
+[data-width='320'] {
   --widget-width: 320px;
 }
-[data-width="480"] {
+[data-width='480'] {
   --widget-width: 480px;
 }
-[data-width="600"] {
+[data-width='600'] {
   --widget-width: 600px;
 }
-[data-width="800"] {
+[data-width='800'] {
   --widget-width: 800px;
 }
 
-[data-count="1"] {
+[data-count='1'] {
   --history-count: 1;
 }
-[data-count="2"] {
+[data-count='2'] {
   --history-count: 2;
 }
-[data-count="3"] {
+[data-count='3'] {
   --history-count: 3;
 }
-[data-count="4"] {
+[data-count='4'] {
   --history-count: 4;
 }
-[data-count="5"] {
+[data-count='5'] {
   --history-count: 5;
 }
-[data-count="6"] {
+[data-count='6'] {
   --history-count: 6;
 }
-[data-count="7"] {
+[data-count='7'] {
   --history-count: 7;
 }
-[data-count="8"] {
+[data-count='8'] {
   --history-count: 8;
 }
-[data-count="9"] {
+[data-count='9'] {
   --history-count: 9;
 }
-[data-count="10"] {
+[data-count='10'] {
   --history-count: 10;
 }
-[data-count="11"] {
+[data-count='11'] {
   --history-count: 11;
 }
-[data-count="12"] {
+[data-count='12'] {
   --history-count: 12;
 }
-[data-count="13"] {
+[data-count='13'] {
   --history-count: 13;
 }
-[data-count="14"] {
+[data-count='14'] {
   --history-count: 14;
 }
-[data-count="15"] {
+[data-count='15'] {
   --history-count: 15;
 }
-[data-count="16"] {
+[data-count='16'] {
   --history-count: 16;
 }
-[data-count="17"] {
+[data-count='17'] {
   --history-count: 17;
 }
-[data-count="18"] {
+[data-count='18'] {
   --history-count: 18;
 }
-[data-count="19"] {
+[data-count='19'] {
   --history-count: 19;
 }
-[data-count="20"] {
+[data-count='20'] {
   --history-count: 20;
 }
