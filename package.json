@@ -6,7 +6,7 @@
   "type": "module",
   "engines": {
     "node": "24.x",
-    "npm": "11.6.2"
+    "npm": "11.x"
   },
   "packageManager": "npm@11.6.2",
   "scripts": {
