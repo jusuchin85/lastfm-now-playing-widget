@@ -15,9 +15,12 @@ export interface RedisTestHarness {
   cleanup(): Promise<void>;
 }
 
-function requireRedisTestCredentials(): { redisRestUrl: string; redisRestToken: string } {
-  const redisRestUrl = process.env.TEST_UPSTASH_REDIS_REST_URL?.trim() ?? "";
-  const redisRestToken = process.env.TEST_UPSTASH_REDIS_REST_TOKEN?.trim() ?? "";
+export function requireRedisTestCredentials(env: NodeJS.ProcessEnv = process.env): {
+  redisRestUrl: string;
+  redisRestToken: string;
+} {
+  const redisRestUrl = env.TEST_UPSTASH_REDIS_REST_URL?.trim() ?? "";
+  const redisRestToken = env.TEST_UPSTASH_REDIS_REST_TOKEN?.trim() ?? "";
   if (redisRestUrl.length === 0 || redisRestToken.length === 0) {
     throw new Error(
       "Real Redis integration tests require TEST_UPSTASH_REDIS_REST_URL and TEST_UPSTASH_REDIS_REST_TOKEN pointing at a dedicated disposable test database.",
@@ -32,13 +35,25 @@ function requireRedisTestCredentials(): { redisRestUrl: string; redisRestToken: 
   if (parsed.protocol !== "https:") {
     throw new Error("TEST_UPSTASH_REDIS_REST_URL must use HTTPS.");
   }
-  const prodUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  if (prodUrl !== undefined && prodUrl.length > 0 && prodUrl === redisRestUrl) {
-    throw new Error(
-      "TEST_UPSTASH_REDIS_REST_URL must not match UPSTASH_REDIS_REST_URL; use a disposable test database.",
-    );
+  const prodUrl = env.UPSTASH_REDIS_REST_URL?.trim();
+  if (prodUrl !== undefined && prodUrl.length > 0) {
+    let prodParsed: URL | null = null;
+    try {
+      prodParsed = new URL(prodUrl);
+    } catch {
+      prodParsed = null;
+    }
+    if (
+      prodParsed === null ||
+      prodParsed.origin === parsed.origin ||
+      prodParsed.href === parsed.href
+    ) {
+      throw new Error(
+        "TEST_UPSTASH_REDIS_REST_URL must not match UPSTASH_REDIS_REST_URL; use a disposable test database.",
+      );
+    }
   }
-  return { redisRestUrl, redisRestToken };
+  return { redisRestUrl: parsed.href, redisRestToken };
 }
 
 function trackStore(inner: SnapshotStore, keys: Set<string>): SnapshotStore {

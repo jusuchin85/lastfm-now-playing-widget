@@ -265,6 +265,10 @@ describe("HTML style contracts", () => {
     }
     expect(css).toContain("min-block-size: calc(var(--history-count) * var(--row-height))");
     expect(css).toContain("block-size: var(--current-track-height)");
+    expect(css).toContain("padding: calc(var(--padding) - 1px)");
+    expect(css).toContain("block-size: var(--footer-height)");
+    expect(css).toContain("padding-block-start: 3px");
+    expect(css).toContain("line-height: 15px");
     expect(css).toContain("inline-size: 100%");
     expect(css).toContain("max-inline-size: var(--widget-width)");
     expect(css).toContain("box-sizing: border-box");

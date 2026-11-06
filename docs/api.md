@@ -15,12 +15,12 @@ All routes support `GET` and `HEAD`. `HEAD` returns the same status code, header
 
 ## Query Parameters
 
-Query validation runs before maintenance-mode or configuration gates on `/api/recent`, `/widget.svg`, `/widget.png` and `/embed`. Duplicate or unknown query parameters, empty values, raw query strings exceeding 512 bytes, and percent-encoded control bytes (`%00`–`%1F`, `%7F`) are rejected with `400 Bad Request`.
+Query validation runs before maintenance-mode or configuration gates on `/api/recent`, `/widget.svg`, `/widget.png` and `/embed`. Request URLs exceeding `2048` characters (`request.originalUrl.length > 2048`) are rejected with `414 URI Too Long` (`code: "INVALID_REQUEST"`). Request URLs containing whitespace, backslashes (`\`) or `#` fragments, duplicate or unknown query parameters, or invalid parameter values are rejected with `400 Bad Request` (`code: "INVALID_REQUEST"`).
 
 | Parameter | Routes | Default | Allowed Values |
 |---|---|---|---|
-| `user` | `/api/recent`, `/widget.svg`, `/widget.png`, `/embed` | *(required)* | Trimmed Last.fm username (`1`–`64` characters, `[A-Za-z0-9_-]`, cannot start with `-` or `_`, normalised to lowercase). |
-| `count` | `/api/recent`, `/widget.svg`, `/widget.png`, `/embed` | `10` | Base-10 integer `1`–`20` (`[1-9]` or `[12][0-9]`). Represents completed scrobbles in addition to any current track. |
+| `user` | `/api/recent`, `/widget.svg`, `/widget.png`, `/embed` | *(required)* | Last.fm username (`1`–`64` ASCII characters matching `^[A-Za-z0-9_-]{1,64}$`; validated verbatim without trimming or lowercasing, and leading `-` or `_` are permitted). Cache and lock keys normalise `user` to lowercase internally so casing variants share one upstream snapshot. |
+| `count` | `/api/recent`, `/widget.svg`, `/widget.png`, `/embed` | `10` | Base-10 integer `1`–`20` matching `^[0-9]+$` whose numeric value is in `1..20` (decimal strings with leading zeroes such as `05` are accepted). Represents completed scrobbles in addition to any current track. |
 | `theme` | `/widget.svg`, `/widget.png`, `/embed` | `dark` | `dark` or `light`. Rejected as unknown on `/api/recent`. |
 | `width` | `/widget.svg`, `/widget.png`, `/embed` | `600` | `320`, `480`, `600` or `800` (logical CSS pixels). Rejected as unknown on `/api/recent`. |
 
@@ -33,21 +33,24 @@ Query validation runs before maintenance-mode or configuration gates on `/api/re
   "user": "demo",
   "profileUrl": "https://www.last.fm/user/demo",
   "state": "playing",
+  "requestedCount": 10,
   "fetchedAt": "2026-10-01T00:00:00.000Z",
   "freshUntil": "2026-10-01T00:00:30.000Z",
   "expiresAt": "2026-10-01T00:05:00.000Z",
+  "warning": null,
   "nowPlaying": {
-    "name": "Track Title",
+    "title": "Track Title",
     "artist": "Artist Name",
     "album": "Album Title",
     "url": "https://www.last.fm/music/Artist/_/Track",
-    "playedAt": null
+    "artworkDataUrl": "data:image/png;base64,..."
   },
+  "lastSeenPlaying": null,
   "recentTracks": [
     {
-      "name": "Previous Track",
+      "title": "Previous Track",
       "artist": "Artist Name",
-      "album": null,
+      "album": "",
       "url": "https://www.last.fm/music/Artist/_/Previous",
       "playedAt": "2026-09-30T23:55:00.000Z"
     }
@@ -55,18 +58,20 @@ Query validation runs before maintenance-mode or configuration gates on `/api/re
 }
 ```
 
-- `state` is one of `"playing"`, `"idle"`, `"empty"` or `"stale"` on `200 OK` JSON responses. When `state === "stale"`, `nowPlaying` is `null` and any previously active track is demoted to the head of `recentTracks` with `playedAt: null` (`Last seen playing` in rendered views).
+- `state` is one of `"playing"`, `"idle"`, `"empty"` or `"stale"` on `200 OK` JSON responses.
+- `nowPlaying` and `lastSeenPlaying` are `Track | null` (`{ title, artist, album, url, artworkDataUrl? }`), where an absent album is `""` (empty string, never `null`) and `playedAt` is not present. Each entry in `recentTracks` is a `PlayedTrack` (`{ title, artist, album, url, playedAt }`) with an ISO-8601 UTC `playedAt` timestamp.
+- When `state === "stale"`, `nowPlaying` is `null`, any previously active track is placed in `lastSeenPlaying` (rendered under `"Last seen playing"`), `recentTracks` retains only completed scrobbles, and `warning` is `"Saved listening data is stale; current playback is unconfirmed."` (otherwise `warning` is `null`).
 - Unavailable data never returns `200 OK` on `/api/recent`, `/widget.svg` or `/widget.png`; it returns a non-2xx JSON error envelope.
 
 ### Error Envelope (`4xx` / `5xx` JSON)
 
-All non-2xx responses on `/health`, `/api/recent`, `/widget.svg` and `/widget.png`, plus `400`/`404`/`405` on `/embed`, return `application/json; charset=utf-8` with `Cache-Control: no-store`:
+All non-2xx responses on `/health`, `/api/recent`, `/widget.svg` and `/widget.png`, plus `400`/`404`/`405`/`414` on `/embed`, return `application/json; charset=utf-8` with `Cache-Control: no-store`:
 
 ```json
 {
   "error": {
     "code": "UPSTREAM_UNAVAILABLE",
-    "message": "Last.fm listening data is temporarily unavailable. Try again shortly.",
+    "message": "Listening data is temporarily unavailable.",
     "retryAfterSeconds": 45
   }
 }
@@ -74,18 +79,18 @@ All non-2xx responses on `/health`, `/api/recent`, `/widget.svg` and `/widget.pn
 
 | Status | `error.code` | Cause |
 |---|---|---|
-| `400` | `INVALID_REQUEST` | Missing, malformed, out-of-range, duplicate or unknown query parameters. |
+| `400` | `INVALID_REQUEST` | Missing, malformed, out-of-range, duplicate or unknown query parameters, or whitespace/backslash/`#` in the request URL. |
 | `404` | `NOT_FOUND` | Unknown route path. |
-| `404` | `USER_NOT_FOUND` | Last.fm reported that the requested username does not exist (`error: 6`). |
-| `403` | `PROFILE_PRIVATE` | Last.fm reported that recent listening data is private (`error: 17`). |
 | `405` | `METHOD_NOT_ALLOWED` | HTTP method other than `GET` or `HEAD`. |
-| `429` | `RATE_LIMITED` | Client IP sliding-window limit exceeded (includes `Retry-After`). |
-| `503` | `SERVICE_DISABLED` | `MAINTENANCE_MODE=true` or `SERVICE_ENABLED=false`. |
-| `503` | `CONFIGURATION_ERROR` | Missing or invalid server configuration. |
-| `503` | `UPSTREAM_UNAVAILABLE` | Last.fm timeout, 5xx, 429, upstream budget exhaustion or Redis failure. |
-| `503` | `RENDER_LIMIT_EXCEEDED` | Rendered output exceeded byte limits (`2 MiB`) or text could not be encoded safely. |
+| `414` | `INVALID_REQUEST` | Request URL exceeds `2048` characters. |
+| `429` | `CLIENT_RATE_LIMITED` | Client IP sliding-window limit exceeded (`120` requests per `60s`; includes `Retry-After` and `retryAfterSeconds`). |
+| `500` | `RENDER_LIMIT_EXCEEDED` | Rendered output exceeded the `2 MiB` byte limit. |
+| `500` | `INTERNAL_ERROR` | Unexpected runtime failure or text that cannot be encoded safely. |
+| `502` | `UPSTREAM_INVALID_RESPONSE` | Malformed, redirected, oversized (`> 1 MiB`) or unrecognised Last.fm response, including Last.fm user/privacy error codes (`error: 6` user not found, `error: 17` login required / private profile). Terminal error; discards retained cache for that user. |
+| `503` | `UPSTREAM_UNAVAILABLE` | Last.fm rate limit (`429` / `error: 29`), Last.fm timeout or `5xx` (`error: 11`, `16`), upstream budget exhaustion (`60` attempts/min), or single-flight lock contention when no usable retained cache exists. Includes `Retry-After` and `retryAfterSeconds`. |
+| `503` | `SERVICE_UNAVAILABLE` | `SERVICE_ENABLED=false`, startup configuration failure, Last.fm operator key error (`error: 4`, `10`, `26`), or Upstash Redis unavailability/timeout. |
 
-Valid `/embed` requests encountering `403`, `404` (`USER_NOT_FOUND`), `429` or `503` render an accessible HTML unavailable card while preserving the real HTTP status code and `Retry-After` header.
+Valid `/embed` requests encountering `429`, `500`, `502` or `503` render an accessible HTML unavailable card (`data-state="unavailable"`) while preserving the real HTTP status code and `Retry-After` header.
 
 ## Caching, ETags and Security Headers
 
@@ -101,4 +106,4 @@ Valid `/embed` requests encountering `403`, `404` (`USER_NOT_FOUND`), `429` or `
 
 - **Client limiter**: 120 origin requests per 60-second sliding window per HMAC-SHA256 hashed client address (`x-vercel-forwarded-for` in Vercel runtime; socket peer locally).
 - **Upstream Last.fm budget**: 60 upstream attempts per 60-second sliding window per configured `LASTFM_API_KEY`, shared across instances in Redis.
-- **Single-flight refresh lock**: 8-second owner-checked lease per username, with up to 1.8 seconds of jittered contender polling before falling back to retained stale data (`<= 5 minutes` old) or `503`.
+- **Single-flight refresh lock**: 5-second owner-checked lease per username, with contenders polling Redis every 250 ms for up to 4.5 seconds before falling back to retained stale data (`<= 5 minutes` old) or `503 UPSTREAM_UNAVAILABLE`.

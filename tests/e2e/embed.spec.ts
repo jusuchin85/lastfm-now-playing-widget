@@ -39,7 +39,15 @@ test.describe("live HTML embed and no-JavaScript presentation", () => {
       await expect(page.locator("#recent-tracks > li")).toHaveCount(2);
       await expect(page.locator("#fetch-time")).toContainText("2026-10-01 00:00:00 UTC");
       expect(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        await page.evaluate(() => {
+          const widget = document.querySelector<HTMLElement>("#lastfm-widget");
+          return (
+            document.documentElement.scrollWidth <= window.innerWidth &&
+            widget !== null &&
+            widget.offsetHeight === 360 &&
+            widget.scrollHeight <= widget.clientHeight
+          );
+        }),
       ).toBe(true);
 
       const contrast = await page.evaluate(() => {
@@ -94,6 +102,16 @@ test.describe("live HTML embed and no-JavaScript presentation", () => {
       await expect(page.locator("#lastfm-widget")).toHaveAttribute("data-state", item.state);
       await expect(page.locator("#current-heading")).toHaveText(item.heading);
       await expect(page.locator("#recent-tracks > li")).toHaveCount(item.count);
+      expect(
+        await page.evaluate(() => {
+          const widget = document.querySelector<HTMLElement>("#lastfm-widget");
+          return (
+            widget !== null &&
+            widget.offsetHeight === 360 &&
+            widget.scrollHeight <= widget.clientHeight
+          );
+        }),
+      ).toBe(true);
     }
 
     const unavailable = await page.goto(

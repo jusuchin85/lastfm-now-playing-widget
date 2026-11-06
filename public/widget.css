@@ -48,7 +48,7 @@ body {
   max-inline-size: var(--widget-width);
   min-inline-size: 0;
   margin-inline: auto;
-  padding: var(--padding);
+  padding: calc(var(--padding) - 1px);
   border: 1px solid var(--border);
   border-radius: 12px;
   color: var(--foreground);
@@ -192,16 +192,18 @@ a:focus-visible,
 }
 
 .widget-footer {
-  min-block-size: var(--footer-height);
-  padding-block-start: 8px;
+  block-size: var(--footer-height);
+  padding-block-start: 3px;
   color: var(--secondary);
   font-size: var(--font-small);
-  line-height: 16px;
-  overflow-wrap: anywhere;
+  line-height: 15px;
 }
 
 .widget-footer p {
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 [data-width="320"] {

@@ -12,6 +12,7 @@ const FORBIDDEN_PUBLIC_PATTERNS = [
   /\bexpress\b/u,
   /LASTFM_API_KEY/u,
   /UPSTASH_REDIS_REST_TOKEN/u,
+  /RATE_LIMIT_SALT/u,
   /RATE_LIMIT_SECRET/u,
   /\/storage\//u,
   /\/lastfm\//u,
@@ -126,15 +127,30 @@ export function checkBundle({
     if (!existsSync(outputDir)) {
       throw new Error(`Expected Vercel output directory at ${outputDir}.`);
     }
-    const outputFiles = walkFiles(outputDir).map((file) => relative(outputDir, file));
-    const hasBundledFont = outputFiles.some((file) =>
-      file.endsWith("assets/fonts/NotoSansCJKjp-Regular.otf"),
+    const functionsDir = join(outputDir, "functions");
+    const widgetFuncCandidates = [
+      join(functionsDir, "src/index.func"),
+      join(functionsDir, "index.func"),
+    ];
+    const widgetFuncDir = widgetFuncCandidates.find((candidate) => existsSync(candidate));
+    if (!widgetFuncDir) {
+      throw new Error(
+        "Vercel output bundle is missing the widget serverless function directory (functions/index.func or functions/src/index.func).",
+      );
+    }
+    const functionFiles = walkFiles(widgetFuncDir).map((file) =>
+      relative(widgetFuncDir, file).replaceAll("\\", "/"),
+    );
+    const hasBundledFont = functionFiles.some(
+      (file) =>
+        file === "assets/fonts/NotoSansCJKjp-Regular.otf" ||
+        file.endsWith("/assets/fonts/NotoSansCJKjp-Regular.otf"),
     );
     if (!hasBundledFont) {
       throw new Error("Vercel output bundle is missing assets/fonts/NotoSansCJKjp-Regular.otf.");
     }
-    const hasLinuxResvgBinding = outputFiles.some((file) =>
-      /resvgjs\.linux-[a-z0-9_-]+\.node$/iu.test(file),
+    const hasLinuxResvgBinding = functionFiles.some((file) =>
+      /(?:^|\/)resvgjs\.linux-[a-z0-9_-]+\.node$/iu.test(file),
     );
     if (!hasLinuxResvgBinding) {
       throw new Error(

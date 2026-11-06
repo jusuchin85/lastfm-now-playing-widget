@@ -12,6 +12,7 @@ import { FakeClock } from "../helpers/fake-clock.js";
 import { FakeStore } from "../helpers/fake-store.js";
 import { requestApp } from "../helpers/http-fixture.js";
 import { serviceConfig, syntheticSnapshot } from "../helpers/service-fixture.js";
+import { requireRedisTestCredentials } from "../redis/harness.js";
 
 const execute = promisify(execFile);
 
@@ -112,12 +113,118 @@ it("validates Vercel bundle packaging, static asset boundaries, and Linux native
         fakeVercelDir,
       ]),
     ).rejects.toMatchObject({
+      stderr: expect.stringContaining(
+        "missing the widget serverless function directory (functions/index.func or functions/src/index.func)",
+      ),
+    });
+
+    await mkdir(join(fakeVercelDir, "static/assets/fonts"), { recursive: true });
+    await writeFile(
+      join(fakeVercelDir, "static/assets/fonts/NotoSansCJKjp-Regular.otf"),
+      "fake-font",
+    );
+    await writeFile(join(fakeVercelDir, "static/resvgjs.linux-x64-gnu.node"), "fake-binding");
+    await mkdir(join(fakeVercelDir, "functions/other.func/assets/fonts"), { recursive: true });
+    await writeFile(
+      join(fakeVercelDir, "functions/other.func/assets/fonts/NotoSansCJKjp-Regular.otf"),
+      "fake-font",
+    );
+    await writeFile(
+      join(fakeVercelDir, "functions/other.func/resvgjs.linux-x64-gnu.node"),
+      "fake-binding",
+    );
+
+    await expect(
+      execute(process.execPath, [
+        checkBundlePath,
+        "--require-vercel-output",
+        "--vercel-output",
+        fakeVercelDir,
+      ]),
+    ).rejects.toMatchObject({
+      stderr: expect.stringContaining(
+        "missing the widget serverless function directory (functions/index.func or functions/src/index.func)",
+      ),
+    });
+
+    await mkdir(join(fakeVercelDir, "functions/index.func/assets/fonts"), { recursive: true });
+    await expect(
+      execute(process.execPath, [
+        checkBundlePath,
+        "--require-vercel-output",
+        "--vercel-output",
+        fakeVercelDir,
+      ]),
+    ).rejects.toMatchObject({
       stderr: expect.stringContaining("missing assets/fonts/NotoSansCJKjp-Regular.otf"),
+    });
+
+    await writeFile(
+      join(fakeVercelDir, "functions/index.func/assets/fonts/NotoSansCJKjp-Regular.otf"),
+      "fake-font",
+    );
+    await expect(
+      execute(process.execPath, [
+        checkBundlePath,
+        "--require-vercel-output",
+        "--vercel-output",
+        fakeVercelDir,
+      ]),
+    ).rejects.toMatchObject({
+      stderr: expect.stringContaining("missing the Linux @resvg/resvg-js native binding"),
+    });
+
+    await writeFile(
+      join(fakeVercelDir, "functions/index.func/resvgjs.linux-x64-gnu.node"),
+      "fake-binding",
+    );
+    const verifiedOutput = await execute(process.execPath, [
+      checkBundlePath,
+      "--require-vercel-output",
+      "--vercel-output",
+      fakeVercelDir,
+    ]);
+    expect(JSON.parse(verifiedOutput.stdout.trim())).toMatchObject({
+      event: "BUNDLE_VERIFIED",
     });
   } finally {
     await rm(fakeVercelDir, { recursive: true, force: true });
   }
 }, 20_000);
+
+it("enforces canonical origin isolation between disposable test Redis and production Redis", () => {
+  expect(() =>
+    requireRedisTestCredentials({
+      TEST_UPSTASH_REDIS_REST_URL: "https://redis.example/",
+      TEST_UPSTASH_REDIS_REST_TOKEN: "test-token",
+      UPSTASH_REDIS_REST_URL: "https://redis.example",
+    }),
+  ).toThrow(/must not match UPSTASH_REDIS_REST_URL/u);
+  expect(() =>
+    requireRedisTestCredentials({
+      TEST_UPSTASH_REDIS_REST_URL: "https://REDIS.EXAMPLE:443/v1",
+      TEST_UPSTASH_REDIS_REST_TOKEN: "test-token",
+      UPSTASH_REDIS_REST_URL: "https://redis.example",
+    }),
+  ).toThrow(/must not match UPSTASH_REDIS_REST_URL/u);
+  expect(() =>
+    requireRedisTestCredentials({
+      TEST_UPSTASH_REDIS_REST_URL: "https://test-redis.example",
+      TEST_UPSTASH_REDIS_REST_TOKEN: "test-token",
+      UPSTASH_REDIS_REST_URL: "not-a-valid-url",
+    }),
+  ).toThrow(/must not match UPSTASH_REDIS_REST_URL/u);
+  expect(
+    requireRedisTestCredentials({
+      TEST_UPSTASH_REDIS_REST_URL: "https://test-redis.example",
+      TEST_UPSTASH_REDIS_REST_TOKEN: "test-token",
+      UPSTASH_REDIS_REST_URL: "https://prod-redis.example",
+    }),
+  ).toEqual({
+    redisRestUrl: "https://test-redis.example/",
+    redisRestToken: "test-token",
+  });
+});
 
 it("validates smoke script configuration and runs active and maintenance smoke checks", async () => {
   expect(() => validateSmokeConfig({})).toThrow(/SMOKE_BASE_URL/u);

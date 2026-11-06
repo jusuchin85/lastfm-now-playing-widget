@@ -10,6 +10,7 @@ const FORBIDDEN_MARKERS = [
   "LASTFM_API_KEY",
   "UPSTASH_REDIS_REST_TOKEN",
   "CLIENT_LIMIT_SECRET",
+  "RATE_LIMIT_SALT",
   "RATE_LIMIT_SECRET",
 ];
 
@@ -62,6 +63,7 @@ export function validateSmokeConfig(env = process.env) {
     env.LASTFM_API_KEY?.trim(),
     env.UPSTASH_REDIS_REST_TOKEN?.trim(),
     env.CLIENT_LIMIT_SECRET?.trim(),
+    env.RATE_LIMIT_SALT?.trim(),
     env.RATE_LIMIT_SECRET?.trim(),
   ].filter((value) => typeof value === "string" && value.length >= 8);
 
