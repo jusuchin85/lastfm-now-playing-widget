@@ -296,7 +296,9 @@ export async function runSmokeChecks(env = process.env, fetchImpl = globalThis.f
       svgText.includes("Checked ") &&
       !svgText.includes("<script") &&
       !svgText.includes("<foreignObject") &&
-      !svgText.includes("<image"),
+      !/<image\b(?![^>]*\bhref="data:image\/(?:png|jpeg|gif);base64,[A-Za-z0-9+/]+=*")/u.test(
+        svgText,
+      ),
     "GET /widget.svg did not satisfy self-contained SVG structure and safety invariants.",
   );
 

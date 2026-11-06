@@ -590,6 +590,18 @@ describe("Now Playing cover art extraction and fetching", () => {
       image: [
         {
           size: "medium",
+          "#text":
+            "https://lastfm-img.freetls.fastly.net/i/u/64s/abcd1234abcd1234abcd1234abcd1234.png",
+        },
+      ],
+    });
+    expect(extractCurrentArtworkUrl(fixture)).toBe(
+      "https://lastfm-img.freetls.fastly.net/i/u/64s/abcd1234abcd1234abcd1234abcd1234.png",
+    );
+    Object.assign(first, {
+      image: [
+        {
+          size: "medium",
           "#text": "https://lastfm.freetls.fastly.net/i/u/64s/2a96cbd8b46e442fc41c2b86b821562f.png",
         },
       ],

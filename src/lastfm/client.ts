@@ -43,19 +43,6 @@ function detectImageMimeType(bytes: Uint8Array): string | null {
   ) {
     return "image/gif";
   }
-  if (
-    bytes.byteLength >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return "image/webp";
-  }
   return null;
 }
 
@@ -71,7 +58,7 @@ async function fetchArtworkDataUrl(
       redirect: "manual",
       signal,
       cache: "no-store",
-      headers: { Accept: "image/webp,image/png,image/jpeg,image/gif" },
+      headers: { Accept: "image/png,image/jpeg,image/gif" },
     });
     if (!response.ok || response.body === null) {
       report({ event: "LASTFM_ARTWORK_OMITTED" });
