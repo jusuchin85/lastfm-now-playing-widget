@@ -27,7 +27,7 @@ function walkFiles(dir) {
     const fullPath = join(dir, entry.name);
     if (entry.isDirectory()) {
       results.push(...walkFiles(fullPath));
-    } else if (entry.isFile()) {
+    } else if (entry.isFile() || entry.isSymbolicLink()) {
       results.push(fullPath);
     }
   }
@@ -133,7 +133,7 @@ export function checkBundle({
   const outputDir = vercelOutputDir
     ? resolve(vercelOutputDir)
     : join(resolvedRoot, ".vercel/output");
-  if (requireVercelOutput || existsSync(outputDir)) {
+  if (requireVercelOutput || vercelOutputDir !== undefined) {
     if (!existsSync(outputDir)) {
       throw new Error(`Expected Vercel output directory at ${outputDir}.`);
     }
@@ -143,6 +143,7 @@ export function checkBundle({
       join(functionsDir, "src/index.ts.func"),
       join(functionsDir, "index.func"),
       join(functionsDir, "api/index.func"),
+      join(functionsDir, "_.func"),
     ];
     const widgetFuncDir = widgetFuncCandidates.find((candidate) => existsSync(candidate));
     if (!widgetFuncDir) {
@@ -153,6 +154,15 @@ export function checkBundle({
     const functionFiles = walkFiles(widgetFuncDir).map((file) =>
       relative(widgetFuncDir, file).replaceAll("\\", "/"),
     );
+    const vcConfigPath = join(widgetFuncDir, ".vc-config.json");
+    if (existsSync(vcConfigPath)) {
+      const vcConfig = JSON.parse(readFileSync(vcConfigPath, "utf8"));
+      if (vcConfig.filePathMap && typeof vcConfig.filePathMap === "object") {
+        for (const mappedPath of Object.keys(vcConfig.filePathMap)) {
+          functionFiles.push(mappedPath.replaceAll("\\", "/"));
+        }
+      }
+    }
     const hasBundledFont = functionFiles.some(
       (file) =>
         file === "assets/fonts/NotoSansCJKjp-Regular.otf" ||

@@ -34,7 +34,7 @@ const LASTFM_ARTWORK_HOSTS = new Set([
 const LASTFM_DEFAULT_ARTWORK_HASH = "2a96cbd8b46e442fc41c2b86b821562f";
 const MAX_ARTWORK_DATA_URL_LENGTH = 24_576;
 const ARTWORK_DATA_URL_PATTERN =
-  /^data:image\/(?:png|jpeg|gif);base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==)$/u;
+  /^data:image\/(?:png|jpeg);base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{2}==)$/u;
 
 export function isDefaultLastfmArtworkUrl(value: string): boolean {
   return value.toLowerCase().includes(LASTFM_DEFAULT_ARTWORK_HASH);

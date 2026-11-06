@@ -647,5 +647,23 @@ describe("Now Playing cover art extraction and fetching", () => {
     expect(fallback.nowPlaying?.title).toBe("Synthetic Current Signal");
     expect(fallback.nowPlaying?.artworkDataUrl).toBeUndefined();
     expect(report).toHaveBeenCalledWith({ event: "LASTFM_ARTWORK_OMITTED" });
+
+    const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00]);
+    const apngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x08, 0x61, 0x63, 0x54,
+      0x4c, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ]);
+    for (const animatedBytes of [gifBytes, apngBytes]) {
+      fetcher
+        .mockResolvedValueOnce(Response.json(fixture))
+        .mockResolvedValueOnce(new Response(animatedBytes, { status: 200 }));
+      const rejected = await fetchRecentTracks("demo", {
+        apiKey: "synthetic-key",
+        fetch: fetcher,
+        report,
+        clock: new FakeClock(),
+      });
+      expect(rejected.nowPlaying?.artworkDataUrl).toBeUndefined();
+    }
   });
 });

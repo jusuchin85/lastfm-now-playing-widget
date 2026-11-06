@@ -15,6 +15,28 @@ import { deriveCachePolicy, extractCurrentArtworkUrl, normaliseRecentTracks } fr
 
 const MAX_ARTWORK_BYTES = 16_384;
 
+function hasAnimatedPngChunk(bytes: Uint8Array): boolean {
+  let offset = 8;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  while (offset + 12 <= bytes.byteLength) {
+    const length = view.getUint32(offset, false);
+    if (
+      bytes[offset + 4] === 0x61 &&
+      bytes[offset + 5] === 0x63 &&
+      bytes[offset + 6] === 0x54 &&
+      bytes[offset + 7] === 0x4c
+    ) {
+      return true;
+    }
+    const nextOffset = offset + 12 + length;
+    if (nextOffset <= offset || nextOffset > bytes.byteLength) {
+      break;
+    }
+    offset = nextOffset;
+  }
+  return false;
+}
+
 function detectImageMimeType(bytes: Uint8Array): string | null {
   if (
     bytes.byteLength >= 8 &&
@@ -27,21 +49,10 @@ function detectImageMimeType(bytes: Uint8Array): string | null {
     bytes[6] === 0x1a &&
     bytes[7] === 0x0a
   ) {
-    return "image/png";
+    return hasAnimatedPngChunk(bytes) ? null : "image/png";
   }
   if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
-  }
-  if (
-    bytes.byteLength >= 6 &&
-    bytes[0] === 0x47 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x38 &&
-    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
-    bytes[5] === 0x61
-  ) {
-    return "image/gif";
   }
   return null;
 }
@@ -58,7 +69,7 @@ async function fetchArtworkDataUrl(
       redirect: "manual",
       signal,
       cache: "no-store",
-      headers: { Accept: "image/png,image/jpeg,image/gif" },
+      headers: { Accept: "image/png,image/jpeg" },
     });
     if (!response.ok || response.body === null) {
       report({ event: "LASTFM_ARTWORK_OMITTED" });

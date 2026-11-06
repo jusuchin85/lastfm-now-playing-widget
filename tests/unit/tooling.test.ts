@@ -202,6 +202,30 @@ it("validates Vercel bundle packaging, static asset boundaries, and Linux native
     expect(JSON.parse(verifiedOutput.stdout.trim())).toMatchObject({
       event: "BUNDLE_VERIFIED",
     });
+
+    await rm(join(fakeVercelDir, "functions/index.func"), { recursive: true, force: true });
+    await mkdir(join(fakeVercelDir, "functions/index.func"), { recursive: true });
+    await writeFile(
+      join(fakeVercelDir, "functions/index.func/.vc-config.json"),
+      JSON.stringify({
+        runtime: "nodejs24.x",
+        handler: "src/index.js",
+        filePathMap: {
+          "assets/fonts/NotoSansCJKjp-Regular.otf": "/tmp/NotoSansCJKjp-Regular.otf",
+          "node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node":
+            "/tmp/resvgjs.linux-x64-gnu.node",
+        },
+      }),
+    );
+    const verifiedFilePathMapOutput = await execute(process.execPath, [
+      checkBundlePath,
+      "--require-vercel-output",
+      "--vercel-output",
+      fakeVercelDir,
+    ]);
+    expect(JSON.parse(verifiedFilePathMapOutput.stdout.trim())).toMatchObject({
+      event: "BUNDLE_VERIFIED",
+    });
   } finally {
     await rm(fakeVercelDir, { recursive: true, force: true });
   }
