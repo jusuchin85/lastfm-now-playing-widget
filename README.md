@@ -2,23 +2,33 @@
 
 Configurable Last.fm now-playing and recent-history widgets for profile pages and websites.
 
-The foundations for [#1](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/1), shared data layer for [#2](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/2), renderers for [#3](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/3) and HTTP/browser features for [#4](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/4) are implemented locally. They include bounded Last.fm access, shared Redis coordination, SVG/PNG images, refreshing HTML and a configurator that generates platform-specific snippets.
+The foundations for [#1](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/1), shared data layer for [#2](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/2), renderers for [#3](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/3), HTTP/browser features for [#4](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/4) and cross-browser E2E, Redis integration suites, CI workflow, documentation and Vercel packaging for [#5](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/5) are implemented locally. They include bounded Last.fm access, shared Redis coordination, SVG/PNG images, refreshing HTML and a configurator that generates platform-specific snippets.
 
-See the [implementation plan](plan/feature-lastfm-widget-1.md) for progress and the remaining cross-browser coverage, real-service verification, deployment packaging and platform compatibility work. No deployment has occurred, and AniList image support remains unverified.
+See the [implementation plan](plan/feature-lastfm-widget-1.md) for progress and the remaining Phase 6 ([#6](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/6)) real-service verification, preview deployment and live platform compatibility checks. No deployment has occurred, and AniList image support remains unverified.
+
+## Documentation
+
+- [HTTP API and Route Reference](docs/api.md)
+- [Embedding Guide (GitHub, AniList & Websites)](docs/embedding.md)
+- [Deployment and Operations Runbook](docs/deployment.md)
+- [Platform Compatibility Matrix](docs/compatibility.md)
+- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 
 ## Development
 
-Use Node.js 24 and npm 11.6.2. Install the locked dependencies and run the current checks:
+Use Node.js 24 and npm 11.6.2. Install the locked dependencies, install the pinned Playwright browsers (`chromium`, `firefox`, `webkit`) and run the full local verification gate:
 
 ```sh
 npm ci
-npm run lint
-npm run typecheck
-npm run test:unit
-npm run build
+npx playwright install chromium firefox webkit
+npm run verify
+node scripts/check-bundle.mjs
 ```
 
-These checks need no real Last.fm or Redis credentials. Unit tests use invented listening metadata, fake clocks and shared in-memory store clients. Provider and Redis adapter tests use synthetic HTTP responses and the installed SDK; unit setup blocks live fetches and socket connections. Renderer tests exercise the pinned font and native PNG renderer locally across all states, both themes, every allowed width and counts 1, 10 and 20. HTTP tests exercise Express without opening sockets; polling tests control requests, visibility and time.
+`npm run verify` runs `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run build` and `npm run test:e2e`. These checks need no real Last.fm or Redis credentials:
+- Unit tests (`npm run test:unit`) use invented listening metadata, fake clocks and shared in-memory store clients while blocking live fetches and socket connections.
+- Browser E2E tests (`npm run test:e2e`) start `tests/serve-fixture.ts` on `http://127.0.0.1:3100` with outbound network access disabled and exercise `/`, `/embed`, `/widget.svg`, `/widget.png` and `/api/recent` across Chromium, Firefox and WebKit at `320x960` and `600x960`.
+- Real Redis integration tests (`npm run test:redis`) exercise the Lua scripts and multi-instance coordination (`tests/redis/*.test.ts`) against a dedicated disposable Upstash Redis test database configured via `TEST_UPSTASH_REDIS_REST_URL` and `TEST_UPSTASH_REDIS_REST_TOKEN`.
 
 For authorised local service use, populate `.env.local` from the settings documented in `.env.example`, use `PUBLIC_BASE_URL=http://127.0.0.1:3000`, then run:
 
@@ -28,10 +38,6 @@ npm run dev
 ```
 
 The development launcher requires `.env.local`, loads it before importing the application and serves static assets on `127.0.0.1:3000`. Rebuild after changing browser/shared source files. Keep `SERVICE_ENABLED=false` until the required configuration and public-use approvals are in place; the disabled configurator remains readable and makes no Last.fm calls.
-
-On 2026-10-03, all 1075 unit tests across 19 files passed. A separate synthetic Chromium smoke check covered keyboard submission, PNG decoding, clipboard success/failure, hydration, freshness/expiry, no-JavaScript content and a 320 px layout using loopback-only traffic. These results do not execute Redis Lua or establish complete cross-browser/accessibility coverage, real distributed-store behaviour or Linux/Vercel compatibility.
-
-The `test:redis`, `test:e2e` and `smoke` scripts require suites or entry points from later phases. `verify` also runs the later E2E suite, so it is not yet the current phase-completion command.
 
 ## HTTP routes and configuration
 

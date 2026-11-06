@@ -1,6 +1,10 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
 import { defineConfig } from "@playwright/test";
 
 const browsers = ["chromium", "firefox", "webkit"] as const;
+const firefoxHome = path.resolve(process.cwd(), "node_modules/.cache/firefox-home");
+mkdirSync(firefoxHome, { recursive: true });
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -17,6 +21,17 @@ export default defineConfig({
       use: {
         browserName,
         viewport: { width, height: 960 },
+        ...(browserName === "firefox" && process.platform === "darwin"
+          ? {
+              launchOptions: {
+                env: {
+                  ...process.env,
+                  HOME: firefoxHome,
+                  CFFIXED_USER_HOME: firefoxHome,
+                },
+              },
+            }
+          : {}),
       },
     })),
   ),
