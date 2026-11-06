@@ -6,6 +6,15 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target Vercel environment (preview or production)"
+        required: false
+        default: "preview"
+        type: choice
+        options:
+          - preview
+          - production
 
 permissions:
   contents: read
@@ -16,7 +25,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy Prebuilt Bundle (Node 24)
+    name: Verify and Deploy Prebuilt Bundle (Node 24)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -56,19 +65,30 @@ jobs:
         if: steps.vercel_secrets.outputs.configured == 'true'
         run: npm ci
 
+      - name: Install Playwright browsers for verification gate
+        if: steps.vercel_secrets.outputs.configured == 'true'
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run full verification gate before deployment
+        if: steps.vercel_secrets.outputs.configured == 'true'
+        run: npm run verify
+
       - name: Pull Vercel environment, build prebuilt bundle, verify, and deploy
         if: steps.vercel_secrets.outputs.configured == 'true'
         env:
           GIT_REF: ${{ github.ref }}
           EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_ENV: ${{ inputs.environment }}
         run: |
-          if [ "$GIT_REF" = "refs/heads/main" ] && [ "$EVENT_NAME" != "pull_request" ]; then
+          if { [ "$EVENT_NAME" = "push" ] && [ "$GIT_REF" = "refs/heads/main" ]; } || { [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DISPATCH_ENV" = "production" ]; }; then
             npx --yes vercel@65.8.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+            node -e 'const fs=require("node:fs"),p=".vercel/project.json",c=JSON.parse(fs.readFileSync(p,"utf8"));c.settings={...c.settings,framework:"express"};fs.writeFileSync(p,JSON.stringify(c));'
             npx --yes vercel@65.8.0 build --prod --token="$VERCEL_TOKEN"
             node scripts/check-bundle.mjs --require-vercel-output
             npx --yes vercel@65.8.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
           else
             npx --yes vercel@65.8.0 pull --yes --environment=preview --token="$VERCEL_TOKEN"
+            node -e 'const fs=require("node:fs"),p=".vercel/project.json",c=JSON.parse(fs.readFileSync(p,"utf8"));c.settings={...c.settings,framework:"express"};fs.writeFileSync(p,JSON.stringify(c));'
             npx --yes vercel@65.8.0 build --token="$VERCEL_TOKEN"
             node scripts/check-bundle.mjs --require-vercel-output
             npx --yes vercel@65.8.0 deploy --prebuilt --token="$VERCEL_TOKEN"

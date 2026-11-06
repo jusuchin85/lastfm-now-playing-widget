@@ -34,7 +34,7 @@ node scripts/check-bundle.mjs
 ```
 
 `scripts/check-bundle.mjs` verifies that:
-- `vercel.json` configures `git.deploymentEnabled: false`, `src/index.ts` with `maxDuration: 15` and `includeFiles: "assets/fonts/**"`, and revalidating `Cache-Control: public, max-age=0, must-revalidate` headers on `/widget.css`, `/site.css` and `/assets/*`.
+- `vercel.json` configures `framework: "express"`, `git.deploymentEnabled: false`, `src/index.ts` with `maxDuration: 15` and `includeFiles: "assets/fonts/**"`, and revalidating `Cache-Control: public, max-age=0, must-revalidate` headers on `/widget.css`, `/site.css` and `/assets/*`.
 - `assets/fonts/NotoSansCJKjp-Regular.otf` matches the pinned upstream Git blob SHA-1 (`f56224957fb13a81b4c14bac34f2f058a017f9fb`).
 - `public/` contains compiled browser modules and stylesheets with zero server-only imports (`node:*`, `express`, `@upstash/redis`, `@resvg/resvg-js`, `fontkit`), zero `.ts` or `.map` files, and zero secret environment references.
 - When `.vercel/output` is present (or `--require-vercel-output` is passed), the packaged Node 24 function includes both `assets/fonts/NotoSansCJKjp-Regular.otf` and the Linux `@resvg/resvg-js` native binding (`resvgjs.linux-*.node`).
@@ -50,8 +50,8 @@ Because this repository uses Git's `sha256` object format (`extensions.objectfor
    - `VERCEL_TOKEN`: Create a token in [Vercel Account Settings → Tokens](https://vercel.com/account/tokens).
    - `VERCEL_ORG_ID`: Your Vercel Team/Personal ID (`team_...`) from **Vercel Team Settings → General** (or `.vercel/project.json` after running `gh cfs -- npx vercel@65.8.0 link`).
    - `VERCEL_PROJECT_ID`: Your Vercel Project ID (`prj_...`) from **Vercel Project Settings → General** (or `.vercel/project.json`).
-3. **Automated prebuilt deployments (`.github/workflows/deploy-vercel.yml`)**:
-   - GitHub Actions (`actions/checkout@v7.0.1`) natively checks out this SHA-256 repository on `ubuntu-24.04`, runs `vercel pull` and `vercel build`, verifies the packaged `.vercel/output` bundle via `node scripts/check-bundle.mjs --require-vercel-output` (`TEST-018`), and uploads the prebuilt bundle directly via `vercel deploy --prebuilt`.
+3. **Automated prebuilt deployments (`.github/workflows/deploy-vercel.yml`, approved 2026-11-06)**:
+   - GitHub Actions (`actions/checkout@v7.0.1`) natively checks out this SHA-256 repository on `ubuntu-24.04`, runs the full verification gate (`npm run verify`), runs `vercel pull` (ensuring `settings.framework = "express"` in `.vercel/project.json`) and `vercel build`, verifies the packaged `.vercel/output` bundle via `node scripts/check-bundle.mjs --require-vercel-output` (`TEST-018`), and uploads the prebuilt bundle directly via `vercel deploy --prebuilt` (preview for same-repository pull requests; production for `main` pushes or manual `workflow_dispatch`). Runtime public traffic remains gated behind `SERVICE_ENABLED=false` in Vercel environment variables until Phase 6 (`#6`) operator sign-off.
 
 ## 4. Operational Safeguards and Emergency Response
 

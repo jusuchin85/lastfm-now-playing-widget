@@ -4,7 +4,7 @@ Configurable Last.fm now-playing and recent-history widgets for profile pages an
 
 The foundations for [#1](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/1), shared data layer for [#2](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/2), renderers for [#3](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/3), HTTP/browser features for [#4](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/4) and cross-browser E2E, Redis integration suites, CI workflow, documentation and Vercel packaging for [#5](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/5) are implemented locally. They include bounded Last.fm access, shared Redis coordination, SVG/PNG images, refreshing HTML and a configurator that generates platform-specific snippets.
 
-See the [implementation plan](plan/feature-lastfm-widget-1.md) for progress and the remaining Phase 6 ([#6](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/6)) real-service verification, preview deployment and live platform compatibility checks. No deployment has occurred, and AniList image support remains unverified.
+See the [implementation plan](plan/feature-lastfm-widget-1.md) for progress and the remaining Phase 6 ([#6](https://github.com/jusuchin85/lastfm-now-playing-widget/issues/6)) real-service verification, preview deployment and live platform compatibility checks. Prebuilt Vercel CLI deployments run via `.github/workflows/deploy-vercel.yml` (approved for SHA-256 Git compatibility and gated on `npm run verify`), while `SERVICE_ENABLED=false` keeps public traffic disabled until all Phase 6 gates pass, and AniList image support remains unverified.
 
 ## Documentation
 

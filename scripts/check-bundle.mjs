@@ -51,6 +51,11 @@ export function checkBundle({
     throw new Error("Missing vercel.json.");
   }
   const vercelConfig = JSON.parse(readFileSync(vercelJsonPath, "utf8"));
+  if (vercelConfig?.framework !== "express") {
+    throw new Error(
+      'vercel.json must configure framework: "express" so src/index.ts is built as the Express entrypoint.',
+    );
+  }
   if (vercelConfig?.git?.deploymentEnabled !== false) {
     throw new Error(
       "vercel.json must configure git.deploymentEnabled: false (SHA-256 repo deploys via GitHub Actions + Vercel CLI).",
@@ -135,7 +140,9 @@ export function checkBundle({
     const functionsDir = join(outputDir, "functions");
     const widgetFuncCandidates = [
       join(functionsDir, "src/index.func"),
+      join(functionsDir, "src/index.ts.func"),
       join(functionsDir, "index.func"),
+      join(functionsDir, "api/index.func"),
     ];
     const widgetFuncDir = widgetFuncCandidates.find((candidate) => existsSync(candidate));
     if (!widgetFuncDir) {
