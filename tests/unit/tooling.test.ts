@@ -3,7 +3,15 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import express from "express";
 import { expect, it } from "vitest";
+import { runSmokeChecks, validateSmokeConfig } from "../../scripts/smoke.mjs";
+import { configureApp } from "../../src/http/app.js";
+import { applyResponseHeaders } from "../../src/http/headers.js";
+import { FakeClock } from "../helpers/fake-clock.js";
+import { FakeStore } from "../helpers/fake-store.js";
+import { requestApp } from "../helpers/http-fixture.js";
+import { serviceConfig, syntheticSnapshot } from "../helpers/service-fixture.js";
 
 const execute = promisify(execFile);
 
@@ -109,4 +117,130 @@ it("validates Vercel bundle packaging, static asset boundaries, and Linux native
   } finally {
     await rm(fakeVercelDir, { recursive: true, force: true });
   }
+}, 20_000);
+
+it("validates smoke script configuration and runs active and maintenance smoke checks", async () => {
+  expect(() => validateSmokeConfig({})).toThrow(/SMOKE_BASE_URL/u);
+  expect(() =>
+    validateSmokeConfig({
+      SMOKE_BASE_URL: "https://widget.example.com",
+      SMOKE_LASTFM_USER: "bad!user",
+    }),
+  ).toThrow(/SMOKE_LASTFM_USER/u);
+  expect(() =>
+    validateSmokeConfig({
+      SMOKE_BASE_URL: "http://widget.example.com",
+      SMOKE_LASTFM_USER: "demo",
+    }),
+  ).toThrow(/https: for all remote deployments/u);
+  expect(() =>
+    validateSmokeConfig({
+      SMOKE_BASE_URL: "https://widget.example.com/",
+      SMOKE_LASTFM_USER: "demo",
+    }),
+  ).toThrow(/bare origin/u);
+  expect(
+    validateSmokeConfig({
+      SMOKE_BASE_URL: "https://widget.example.com",
+      SMOKE_LASTFM_USER: "demo_user-1",
+    }),
+  ).toMatchObject({
+    baseUrl: "https://widget.example.com",
+    username: "demo_user-1",
+    expectMaintenance: false,
+  });
+
+  const rootDir = fileURLToPath(new URL("../..", import.meta.url));
+  const tsc = fileURLToPath(new URL("../../node_modules/typescript/bin/tsc", import.meta.url));
+  await execute(process.execPath, [tsc, "-p", join(rootDir, "tsconfig.browser.json")]);
+
+  function createInMemorySmokeFetch(serviceEnabled: boolean) {
+    const origin = "https://widget.example.com";
+    const clock = new FakeClock();
+    const store = new FakeStore(clock);
+    let providerCalls = 0;
+    const serverApp = express();
+    serverApp.disable("x-powered-by");
+    serverApp.use((_request, response, next) => {
+      applyResponseHeaders(response);
+      response.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+      next();
+    });
+    serverApp.use(
+      express.static(fileURLToPath(new URL("../../public/", import.meta.url)), {
+        index: false,
+        dotfiles: "deny",
+        redirect: false,
+        etag: false,
+        lastModified: false,
+      }),
+    );
+    serverApp.use(
+      configureApp(express(), {
+        config: serviceConfig({ publicBaseUrl: origin, serviceEnabled }),
+        clock,
+        store,
+        isVercel: false,
+        report: () => {},
+        provider: async (user) => {
+          providerCalls += 1;
+          return syntheticSnapshot(clock, user);
+        },
+      }),
+    );
+
+    const fetchImpl = async (input: string | URL, init?: RequestInit) => {
+      const parsed = new URL(String(input));
+      const pathAndQuery = `${parsed.pathname}${parsed.search}`;
+      const headersRecord: Record<string, string> = {};
+      if (init?.headers) {
+        const normalized = new Headers(init.headers);
+        normalized.forEach((value, key) => {
+          headersRecord[key] = value;
+        });
+      }
+      const res = await requestApp(serverApp, pathAndQuery, init?.method ?? "GET", headersRecord);
+      return {
+        status: res.status,
+        headers: res.headers,
+        arrayBuffer: async () =>
+          res.body.buffer.slice(res.body.byteOffset, res.body.byteOffset + res.body.byteLength),
+      } as unknown as Response;
+    };
+
+    return { origin, fetchImpl, calls: () => providerCalls };
+  }
+
+  const active = createInMemorySmokeFetch(true);
+  const activeSummary = await runSmokeChecks(
+    {
+      SMOKE_BASE_URL: active.origin,
+      SMOKE_LASTFM_USER: "demo",
+      LASTFM_API_KEY: "super-secret-lastfm-key",
+    },
+    active.fetchImpl,
+  );
+  expect(activeSummary).toMatchObject({
+    event: "SMOKE_PASSED",
+    mode: "active",
+    pngDimensions: { width: 1200, height: 1680 },
+    cacheSharedPreservedFetchedAt: true,
+  });
+  expect(active.calls()).toBe(1);
+
+  const maintenance = createInMemorySmokeFetch(false);
+  const maintenanceSummary = await runSmokeChecks(
+    {
+      SMOKE_BASE_URL: maintenance.origin,
+      SMOKE_LASTFM_USER: "demo",
+      SMOKE_EXPECT_MAINTENANCE: "true",
+    },
+    maintenance.fetchImpl,
+  );
+  expect(maintenanceSummary).toEqual({
+    event: "SMOKE_PASSED",
+    mode: "maintenance",
+    checkedRoutes: ["/", "/health", "/api/recent", "/widget.svg", "/widget.png", "/embed"],
+  });
+  expect(maintenance.calls()).toBe(0);
 }, 20_000);

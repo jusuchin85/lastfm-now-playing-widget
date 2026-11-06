@@ -194,6 +194,7 @@ All paths are repository-relative. Each task's `Depends on` list is exhaustive f
 - GOAL-006: Verify an authorised deployment and the actual profile platforms before claiming cross-platform availability.
 - Phase dependencies: TASK-017 through TASK-020 and the operator inputs in DEP-003/DEP-004.
 - Completion criteria: real Redis checks, deployment smoke tests and platform evidence pass; there are no unresolved launch gates. Local tests alone cannot complete this phase.
+- Implementation detail (2026-11-06): `scripts/smoke.mjs` (and `scripts/smoke.d.mts`) is implemented and covered by `tests/unit/tooling.test.ts` for both active and maintenance modes; `TASK-021` through `TASK-023` remain `false` until the operator-gated live Redis, Vercel preview and GitHub/AniList checks execute.
 
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
@@ -223,7 +224,7 @@ All paths are repository-relative. Each task's `Depends on` list is exhaustive f
 
 ## 5. Files
 
-Planning initially created this plan and its README link. Phases 1 through 5 now supply foundation, data-layer, renderer, HTTP/browser, local-development, E2E/Redis test suites, CI, bundle verification and documentation paths; `scripts/smoke.mjs` in Phase 6 remains planned.
+Planning initially created this plan and its README link. Phases 1 through 5 and the local tooling for Phase 6 (`scripts/smoke.mjs`, `scripts/smoke.d.mts`) now supply all repository code, tests, CI, bundle verification, smoke tooling and documentation paths; live Phase 6 execution remains gated on operator credentials and deployments.
 
 | Identifier | Paths | Purpose |
 |------------|-------|---------|
