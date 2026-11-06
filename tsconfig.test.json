@@ -6,5 +6,10 @@
     "types": ["node"],
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
-  "include": ["tests/**/*.ts", "scripts/**/*.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": [
+    "tests/**/*.ts",
+    "scripts/**/*.ts",
+    "vitest.config.ts",
+    "playwright.config.ts"
+  ]
 }

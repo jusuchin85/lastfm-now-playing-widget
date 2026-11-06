@@ -1,19 +1,22 @@
-import { mkdirSync } from "node:fs";
-import path from "node:path";
-import { defineConfig } from "@playwright/test";
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
+import { defineConfig } from '@playwright/test'
 
-const browsers = ["chromium", "firefox", "webkit"] as const;
-const firefoxHome = path.resolve(process.cwd(), "node_modules/.cache/firefox-home");
-mkdirSync(firefoxHome, { recursive: true });
+const browsers = ['chromium', 'firefox', 'webkit'] as const
+const firefoxHome = path.resolve(
+  process.cwd(),
+  'node_modules/.cache/firefox-home',
+)
+mkdirSync(firefoxHome, { recursive: true })
 
 export default defineConfig({
-  testDir: "./tests/e2e",
+  testDir: './tests/e2e',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   workers: 2,
   use: {
-    baseURL: "http://127.0.0.1:3100",
-    trace: "retain-on-failure",
+    baseURL: 'http://127.0.0.1:3100',
+    trace: 'retain-on-failure',
   },
   projects: browsers.flatMap((browserName) =>
     [320, 600].map((width) => ({
@@ -21,7 +24,7 @@ export default defineConfig({
       use: {
         browserName,
         viewport: { width, height: 960 },
-        ...(browserName === "firefox" && process.platform === "darwin"
+        ...(browserName === 'firefox' && process.platform === 'darwin'
           ? {
               launchOptions: {
                 env: {
@@ -36,10 +39,10 @@ export default defineConfig({
     })),
   ),
   webServer: {
-    command: "node --import tsx tests/serve-fixture.ts",
-    url: "http://127.0.0.1:3100/health",
+    command: 'node --import tsx tests/serve-fixture.ts',
+    url: 'http://127.0.0.1:3100/health',
     reuseExistingServer: false,
     timeout: 30_000,
-    env: { NODE_ENV: "test" },
+    env: { NODE_ENV: 'test' },
   },
-});
+})
