@@ -94,10 +94,9 @@ Valid `/embed` requests encountering `429`, `500`, `502` or `503` render an acce
 
 ## Caching, ETags and Security Headers
 
-- **JSON, HTML, stale images and all errors**: `Cache-Control: no-store`.
+- **JSON, HTML, stale images and all errors**: `Cache-Control: no-store` and `Vercel-CDN-Cache-Control: no-store`.
 - **Fresh, cacheable SVG/PNG snapshots** (with `>= 1` whole second remaining before `freshUntil` after rendering completes):
   - `Cache-Control: public, max-age=0, must-revalidate`
-  - `CDN-Cache-Control: public, s-maxage=<remainingWholeSeconds>, stale-while-revalidate=0`
   - `Vercel-CDN-Cache-Control: public, s-maxage=<remainingWholeSeconds>`
   - Strong `ETag: "<sha256-hex>"` over the final rendered bytes, with `304 Not Modified` support via `If-None-Match`.
 - **Static assets (`/widget.css`, `/site.css`, `/assets/*`)**: `Cache-Control: public, max-age=0, must-revalidate`.

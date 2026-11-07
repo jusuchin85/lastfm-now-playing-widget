@@ -57,4 +57,4 @@ When deploying your own instance (see [`docs/deployment.md`](docs/deployment.md)
 - Never commit `.env` or `.env.local` files to version control.
 - Generate a unique random `RATE_LIMIT_SALT` (`openssl rand -hex 32`).
 - Configure spend/usage caps in your Vercel and Upstash Redis accounts.
-- Keep `SERVICE_ENABLED=false` until your environment variables and spend controls are active, and flip `SERVICE_ENABLED=false` immediately if you need to pause all public traffic.
+- Keep `SERVICE_ENABLED=false` until your environment variables and spend controls are active, and set `SERVICE_ENABLED=false` and redeploy immediately if you need to pause all public traffic (runtime configuration is loaded once at startup in `src/index.ts`, so changing Vercel environment variables requires a redeployment to take effect).
