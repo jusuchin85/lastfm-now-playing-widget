@@ -31,7 +31,7 @@ async function closeServer(server: Server): Promise<void> {
   await new Promise<void>((resolve) => server.close(() => resolve()))
 }
 
-describe('multi-instance synthetic traffic suite backed by real Redis (TEST-020)', () => {
+describe('multi-instance synthetic traffic suite backed by real Redis', () => {
   let clock: Clock
   let harness: RedisTestHarness
   const servers: Server[] = []

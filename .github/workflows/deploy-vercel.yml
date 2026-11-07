@@ -29,10 +29,6 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - name: Check out repository (SHA-256 compatible)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,6 +45,9 @@ jobs:
         id: vercel_secrets
         env:
           EVENT_NAME: ${{ github.event_name }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
             if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
@@ -79,6 +78,10 @@ jobs:
           GIT_REF: ${{ github.ref }}
           EVENT_NAME: ${{ github.event_name }}
           DISPATCH_ENV: ${{ inputs.environment }}
+          VERCEL_LINUX_CHECK: '1'
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           if { [ "$EVENT_NAME" = "push" ] && [ "$GIT_REF" = "refs/heads/main" ]; } || { [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DISPATCH_ENV" = "production" ]; }; then
             npx --yes vercel@65.8.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
