@@ -5,7 +5,7 @@ import { type Clock, systemClock } from '../../src/service/runtime.js'
 import { serviceConfig } from '../helpers/service-fixture.js'
 import { createRedisTestHarness, type RedisTestHarness } from './harness.js'
 
-describe('real Redis Lua sliding-window rate limits and cooldowns (TEST-009, TEST-017)', () => {
+describe('real Redis Lua sliding-window rate limits and cooldowns', () => {
   let clock: Clock
   let harness: RedisTestHarness
 

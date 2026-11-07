@@ -1,6 +1,8 @@
 # Embedding Guide
 
-Use the web configurator at `/` to generate snippets with deterministic query ordering (`user`, `count`, `theme`, `width`) from the configured `PUBLIC_BASE_URL`.
+> **Self-Hosting Required**: Deploy your own instance first ([`docs/deployment.md`](deployment.md)) and replace `https://widget.example` in the examples below with your own configured `PUBLIC_BASE_URL` (for example `https://your-widget.vercel.app`). Or open `/` on your deployment (`images/configurator-preview.png`) to generate copy-ready snippets automatically.
+
+Use the web configurator at `/` to generate snippets with deterministic query ordering (`user`, `count`, `theme`, `width`) from the configured `PUBLIC_BASE_URL`. Visual examples of the `dark`, `light`, and compact `320px` variants are available in [`README.md`](../README.md#widget-preview--variants) and `docs/images/`.
 
 ## 1. GitHub Profile `README.md`
 
@@ -23,7 +25,7 @@ GitHub profile READMEs strip `<script>`, `<iframe>` and inline `<style>` tags du
 
 ## 2. AniList Profile (`About` Section)
 
-> **Verification status**: **AniList Markdown image with PNG (`anilist-markdown-png`) is verified** on `https://anilist.co/user/jusuchin85/` (`2026-11-06`, `TASK-022` / `TEST-019`). The remaining three AniList image candidates (`anilist-native-png`, `anilist-native-svg`, `anilist-markdown-svg`) remain **unverified (experimental)**.
+> **Verification status**: **AniList Markdown image with PNG (`anilist-markdown-png`) is verified** on `https://anilist.co/user/jusuchin85/` (`2026-11-06`). The remaining three AniList image candidates (`anilist-native-png`, `anilist-native-svg`, `anilist-markdown-svg`) remain **unverified (experimental)**.
 
 The configurator outputs the verified Markdown PNG snippet along with three experimental image candidates and a non-image fallback link:
 

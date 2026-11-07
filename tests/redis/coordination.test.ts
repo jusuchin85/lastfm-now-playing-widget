@@ -7,7 +7,7 @@ import { getLastfmFixture } from '../fixtures/lastfm.js'
 import { serviceConfig } from '../helpers/service-fixture.js'
 import { createRedisTestHarness, type RedisTestHarness } from './harness.js'
 
-describe('real Redis Lua lock and snapshot coordination (TEST-008, TEST-017)', () => {
+describe('real Redis Lua lock and snapshot coordination', () => {
   let clock: Clock
   let harness: RedisTestHarness
 

@@ -13,7 +13,7 @@ A single public data service renders three representations from one shared, Redi
 - **Retina 2x PNG (`/widget.png`)** — Native `@resvg/resvg-js` raster snapshot (`640×600` to `1600×2880` px) verified for AniList profiles and image embeds.
 - **Live-refreshing HTML (`/embed`)** — Accessible, server-rendered HTML widget that polls `/api/recent` every 30 seconds while visible in a browser.
 
-Live production instance: [`https://lastfm-now-playing-widget.vercel.app`](https://lastfm-now-playing-widget.vercel.app)
+> **Self-Hosting Required (Bring Your Own Environment)**: This repository does **not** provide a shared public widget host. Every deployment enforces a strict global **60 requests/minute** Last.fm API budget and per-IP rate limits tied to the operator's own credentials. To use this widget on your GitHub profile, AniList profile, or website, please [deploy your own Vercel, Upstash Redis, and Last.fm API instance](#deploying-your-own-instance).
 
 ### Documentation Index
 
@@ -21,8 +21,21 @@ Live production instance: [`https://lastfm-now-playing-widget.vercel.app`](https
 - [Embedding Guide (GitHub, AniList & Websites)](docs/embedding.md)
 - [Platform Compatibility Matrix](docs/compatibility.md)
 - [Deployment and Operations Runbook](docs/deployment.md)
-- [Implementation Plan & Specification](plan/feature-lastfm-widget-1.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
 - [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+
+---
+
+## Widget Preview & Variants
+
+Sample renders generated from `@jusuchin85`'s Last.fm listening history showcasing CJK + Latin typography (`NotoSansCJKjp-Regular.otf`) and inline Now Playing cover art:
+
+| Dark Theme (`width=600`, `count=10`, Now Playing)                 | Light Theme (`width=600`, `count=10`, Now Playing)                  |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------- |
+| ![Dark 600px Now Playing widget](docs/images/widget-dark-600.png) | ![Light 600px Now Playing widget](docs/images/widget-light-600.png) |
+| **Compact Sidebar / Mobile (`width=320`, `count=5`, Idle State)** | **Interactive Web Configurator (`/`)**                              |
+| ![Compact 320px Idle widget](docs/images/widget-compact-320.png)  | ![Web configurator preview](docs/images/configurator-preview.png)   |
 
 ---
 
@@ -86,8 +99,9 @@ flowchart LR
 ### Prerequisites
 
 - **Node.js `24.x`** and **npm `11.6.2`**
-- _(Optional, for local live mode)_ A Last.fm API key and an Upstash Redis REST database
-- _(On GitHub-managed macOS workstations)_ Use `gh cfs -- npm ...` when fetching packages from the registry
+- **Your own Last.fm API key** ([create one for free on Last.fm](https://www.last.fm/api/account/create))
+- **Your own Upstash Redis database** ([create a free-tier database on Upstash](https://console.upstash.com/))
+- **Your own Vercel account** ([vercel.com](https://vercel.com/)) for hosting your widget instance
 
 ### Installation
 
@@ -119,6 +133,30 @@ npm run dev
 
 This starts the local server on `http://127.0.0.1:3000`.
 
+### Deploying Your Own Instance
+
+Do **not** point your profile embeds at another user's deployment. Follow these steps to deploy your own isolated environment:
+
+1. **Create a Last.fm API Key**:
+   - Visit [`https://www.last.fm/api/account/create`](https://www.last.fm/api/account/create) and copy your **API Key** (`LASTFM_API_KEY`).
+2. **Create an Upstash Redis Database**:
+   - Create a Redis database in the [Upstash Console](https://console.upstash.com/) and copy the REST endpoint (`UPSTASH_REDIS_REST_URL`) and bearer token (`UPSTASH_REDIS_REST_TOKEN`).
+3. **Configure Vercel Environment Variables**:
+   - Fork or clone this repository and create a new project in [Vercel](https://vercel.com/).
+   - In **Vercel Project Settings → Environment Variables**, configure:
+     - `PUBLIC_BASE_URL`: Your deployment's canonical origin without a trailing slash (for example `https://your-widget.vercel.app`)
+     - `LASTFM_API_KEY`: Your Last.fm API key
+     - `UPSTASH_REDIS_REST_URL`: Your Upstash Redis `https://` REST URL
+     - `UPSTASH_REDIS_REST_TOKEN`: Your Upstash Redis REST token
+     - `RATE_LIMIT_SALT`: At least 32 bytes of random secret material (generate via `openssl rand -hex 32`)
+     - `CACHE_NAMESPACE`: Key prefix such as `prod`
+     - `SERVICE_ENABLED`: Set to `true` when ready to serve requests (or `false` to pause all upstream Last.fm/Redis traffic)
+4. **Deploy**:
+   - **Standard GitHub Fork (SHA-1)**: Deploy directly via the Vercel CLI (`npx vercel --prod`) or remove `"git": { "deploymentEnabled": false }` from `vercel.json` to use Vercel's automatic Git integration.
+   - **Git SHA-256 Repository**: Add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` to your fork's **GitHub Actions Secrets** so [`.github/workflows/deploy-vercel.yml`](.github/workflows/deploy-vercel.yml) builds, verifies, and deploys prebuilt bundles automatically. See [`docs/deployment.md`](docs/deployment.md) for full details.
+5. **Generate Your Embed Snippets**:
+   - Open `https://your-widget.vercel.app/`, enter your Last.fm username, preview your widget, and copy the generated Markdown or HTML snippet for your GitHub profile, AniList profile, or website.
+
 ---
 
 ## Project Structure
@@ -131,13 +169,14 @@ This starts the local server on `http://127.0.0.1:3000`.
 │   ├── NotoSansCJKjp-Regular.otf # Pinned CJK OpenType font for deterministic SVG/PNG text paths
 │   ├── OFL.txt                 # SIL Open Font License 1.1
 │   └── provenance.json         # Upstream commit & SHA-1 Git blob provenance
+├── CONTRIBUTING.md             # Contributor workflow, architecture guardrails & verification gate
 ├── docs/
+│   ├── images/                 # Sample widget variant & configurator screenshots
 │   ├── api.md                  # Route, query parameter, JSON & error contracts
 │   ├── compatibility.md        # Measured GitHub, AniList & browser compatibility matrix
 │   ├── deployment.md           # Environment variables, Vercel prebuilt pipeline & runbook
 │   └── embedding.md            # Platform embedding snippets & layout notes
-├── plan/
-│   └── feature-lastfm-widget-1.md # Architecture, requirements & phase completion records
+├── LICENSE                     # MIT License for repository source code
 ├── public/
 │   ├── site.css                # Configurator stylesheet
 │   └── widget.css              # Live HTML embed stylesheet (aligned with presentation tokens)
@@ -145,6 +184,7 @@ This starts the local server on `http://127.0.0.1:3000`.
 │   ├── check-bundle.mjs        # Verifies public/ boundaries, font SHA-1 & .vercel/output native binding
 │   ├── dev.ts                  # Local development server (127.0.0.1:3000)
 │   └── smoke.mjs               # Remote deployment smoke test runner
+├── SECURITY.md                 # Vulnerability reporting policy & security architecture
 ├── src/
 │   ├── browser/                # Client-only TypeScript compiled to public/assets/browser/
 │   ├── http/                   # Express app, security headers, caching & error responses
@@ -180,7 +220,7 @@ This starts the local server on `http://127.0.0.1:3000`.
 
 ## Development Workflow
 
-- **Branching**: Create feature/fix branches from `main` using `git new jusuchin85/$(date +"%Y-%m-%d")_<topic>`.
+- **Branching**: Create feature/fix branches from `main` (for example `git checkout -b feat/my-change`).
 - **Verification Gate**: Run `npm run verify && node scripts/check-bundle.mjs` before every commit.
 - **CI Pipeline (`.github/workflows/ci.yml`)**: Runs on every push to `main` and pull request on `ubuntu-24.04` with Node.js 24, pinned full-length action commit SHAs, `permissions: contents: read`, and zero live secrets.
 - **Prebuilt Vercel Deployment (`.github/workflows/deploy-vercel.yml`)**: Because this repository uses Git's `sha256` object format (`extensions.objectformat=sha256`), GitHub Actions checks out the repo natively, runs `npm run verify`, executes `vercel build`, validates the packaged Linux function via `node scripts/check-bundle.mjs --require-vercel-output`, and deploys via `vercel deploy --prebuilt`.
@@ -216,7 +256,9 @@ This starts the local server on `http://127.0.0.1:3000`.
 
 ## Contributing
 
-1. Review the [implementation plan](plan/feature-lastfm-widget-1.md) and existing exemplars in `src/render/`, `src/service/recent.ts`, and `tests/helpers/` (`FakeClock`, `FakeStore`, `service-fixture.ts`, `render-fixture.ts`).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, architectural guardrails, coding standards, and pull request requirements, and [SECURITY.md](SECURITY.md) for vulnerability reporting.
+
+1. Review the [API reference](docs/api.md), [deployment runbook](docs/deployment.md), and existing modules in `src/render/`, `src/service/recent.ts`, and `tests/helpers/` (`FakeClock`, `FakeStore`, `service-fixture.ts`, `render-fixture.ts`).
 2. Keep renderers pure (accepting `WidgetData | null` and `WidgetOptions` without network or storage side effects) and inject clock/store/provider dependencies for deterministic testing.
 3. Ensure `npm run verify` and `node scripts/check-bundle.mjs` pass cleanly before committing.
 
@@ -224,7 +266,6 @@ This starts the local server on `http://127.0.0.1:3000`.
 
 ## License
 
-This repository is a private project (`"private": true` in `package.json`).
-
+- **Repository Source Code**: Licensed under the [MIT License](LICENSE) (`"private": true` in `package.json` is set to prevent accidental publication to the npm registry).
 - **Bundled Font**: `assets/fonts/NotoSansCJKjp-Regular.otf` is distributed under the [SIL Open Font License, Version 1.1](assets/fonts/OFL.txt).
 - **Third-Party Software**: See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for direct runtime dependency licences (`MIT`, `MPL-2.0`) and font provenance metadata.
