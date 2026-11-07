@@ -85,14 +85,17 @@ The configurator outputs the verified Markdown PNG snippet along with three expe
 ### Linked `<img>` snapshot
 
 ```html
-<a href="https://www.last.fm/user/demo"
+<a
+  href="https://www.last.fm/user/demo"
+  rel="noopener noreferrer"
+  target="_blank"
   ><img
     src="https://widget.example/widget.png?user=demo&amp;count=10&amp;theme=dark&amp;width=600"
     alt="Last.fm activity for demo: current track and up to 10 completed scrobbles"
     width="600"
     height="840"
     loading="lazy"
-    decoding="async"
+    referrerpolicy="no-referrer"
 /></a>
 ```
 

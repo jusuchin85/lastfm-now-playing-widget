@@ -78,6 +78,7 @@ jobs:
           GIT_REF: ${{ github.ref }}
           EVENT_NAME: ${{ github.event_name }}
           DISPATCH_ENV: ${{ inputs.environment }}
+          VERCEL_LINUX_CHECK: '1'
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

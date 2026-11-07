@@ -33,10 +33,10 @@ This project is designed to be self-hosted on public serverless infrastructure. 
 
 1. **Server-Only Secret Isolation**:
    - `LASTFM_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, and `RATE_LIMIT_SALT` are accessed exclusively by server modules (`src/config.ts`).
-   - `tsconfig.browser.json` enforces `"noResolve": true` restricted to `src/browser/**` and `src/shared/**`, and `scripts/check-bundle.mjs` scans compiled client assets in `public/assets/` and `.vercel/output/` to guarantee zero secret or server-module leakage.
+   - `tsconfig.browser.json` enforces `"noResolve": true` restricted to `src/browser/**` and `src/shared/**`, and `scripts/check-bundle.mjs` scans compiled client assets in `public/` against forbidden server/secret patterns and verifies `.vercel/output/functions/api/index.func` bundle integrity.
 2. **Cover-Art SSRF & Payload Validation (`src/lastfm/client.ts`, `src/shared/links.ts`)**:
-   - Active-track cover-art fetches are restricted strictly to HTTPS (`443`) on Last.fm's official artwork CDN hosts (`lastfm.freetls.fastly.net`, `lastfm-img.freetls.fastly.net`, `lastfm-img2.akamaized.net`) under `/i/u/` with no credentials, query strings, or fragments.
-   - HTTP redirects are rejected (`redirect: 'manual'` rejecting `3xx`), downloads are capped at `16 KiB` (`1,500 ms` timeout), and responses must match `image/png` or `image/jpeg` magic bytes.
+   - Active-track cover-art fetches are restricted strictly to HTTPS (`443`) on Last.fm's official artwork CDN hosts (`lastfm.freetls.fastly.net`, `lastfm-img.freetls.fastly.net`, `lastfm-img2.akamaized.net`) under `/i/u/` with no credentials or custom ports.
+   - HTTP redirects are rejected (`redirect: 'manual'` rejecting `3xx`), downloads are capped at `16 KiB` within the shared `4,000 ms` upstream deadline, and responses must match `image/png` or `image/jpeg` magic bytes.
    - `image/gif` and animated PNGs (`acTL` chunk) are rejected before base64 data-URI inlining (`<= 16 KiB` raw image cap).
 3. **XSS, SVG Script Injection & Link Sanitisation (`src/render/`, `src/shared/markup.ts`, `src/http/headers.ts`)**:
    - All dynamic text and attributes are XML/HTML-escaped (`src/shared/markup.ts`, `src/render/svg.ts`).

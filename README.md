@@ -87,10 +87,10 @@ flowchart LR
 
 ### Shared Cache & Rate-Limit Semantics
 
-- **Shared snapshot key**: Keyed by lowercase username (`count`, `theme`, `width` and output format share one cached snapshot of up to 20 completed scrobbles plus any active track).
+- **Shared snapshot key**: Keyed by SHA-256 hash of the verbatim username (`count`, `theme`, `width` and output format share one cached snapshot of up to 20 completed scrobbles plus any active track).
 - **Freshness & retention**: Snapshots are fresh for **30 seconds** (`freshUntil`) and retained for up to **5 minutes** (`expiresAt`) for stale fallback during transient upstream errors.
 - **State transitions**: At `freshUntil`, any active track is demoted from `"Now playing"` to `"Last seen playing"`. At `expiresAt`, listening history is cleared.
-- **Atomic Redis Lua coordination**: Single-flight 5-second owner-checked refresh leases prevent cache stampedes; global upstream attempts are capped at **60/min** per API key, and client requests are capped at **120/min** per HMAC-SHA256 hashed IP.
+- **Atomic Redis Lua coordination**: Single-flight 8-second owner-checked refresh leases prevent cache stampedes; global upstream attempts are capped at **60/min** per API key, and client requests are capped at **120/min** per HMAC-SHA256 hashed IP.
 
 ---
 
@@ -152,8 +152,8 @@ Do **not** point your profile embeds at another user's deployment. Follow these 
      - `CACHE_NAMESPACE`: Key prefix such as `prod`
      - `SERVICE_ENABLED`: Set to `true` when ready to serve requests (or `false` to pause all upstream Last.fm/Redis traffic)
 4. **Deploy**:
-   - **Standard GitHub Fork (SHA-1)**: Deploy directly via the Vercel CLI (`npx vercel --prod`) or remove `"git": { "deploymentEnabled": false }` from `vercel.json` to use Vercel's automatic Git integration.
-   - **Git SHA-256 Repository**: Add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` to your fork's **GitHub Actions Secrets** so [`.github/workflows/deploy-vercel.yml`](.github/workflows/deploy-vercel.yml) builds, verifies, and deploys prebuilt bundles automatically. See [`docs/deployment.md`](docs/deployment.md) for full details.
+   - **Automated GitHub Actions Deployment (Recommended)**: Add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` to your fork's **GitHub Actions Secrets** so [`.github/workflows/deploy-vercel.yml`](.github/workflows/deploy-vercel.yml) builds, verifies (`scripts/check-bundle.mjs`), and deploys prebuilt bundles automatically via `vercel deploy --prebuilt`.
+   - **Direct Vercel CLI Deployment**: Link your project (`npx vercel@65.8.0 link`), build (`npx vercel@65.8.0 build --prod`), verify (`node scripts/check-bundle.mjs --require-vercel-output`), and deploy (`npx vercel@65.8.0 deploy --prebuilt --prod`). Because `vercel.json` enforces `"git": { "deploymentEnabled": false }` (verified by `scripts/check-bundle.mjs`), deployments use prebuilt CLI/CI bundles rather than Vercel's automatic webhook cloner. See [`docs/deployment.md`](docs/deployment.md) for full details.
 5. **Generate Your Embed Snippets**:
    - Open `https://your-widget.vercel.app/`, enter your Last.fm username, preview your widget, and copy the generated Markdown or HTML snippet for your GitHub profile, AniList profile, or website.
 
@@ -211,7 +211,7 @@ Do **not** point your profile embeds at another user's deployment. Follow these 
   - **GitHub Profile `README.md`**: Verified linked SVG (`github-svg`) and 2x PNG (`github-png`) through GitHub Camo.
   - **AniList Profile (`About`)**: Verified linked Markdown 2x PNG (`anilist-markdown-png`), plus experimental native/SVG candidates and a standalone link fallback.
   - **Websites & Blogs**: Responsive, live-polling HTML `<iframe>` (`/embed`) and linked `<img>` snippets.
-- **Inline Static Now Playing Cover Art**: Fetches active-track thumbnails server-side from `https://lastfm.freetls.fastly.net/i/u/...` (`<= 64 KiB`, 1.5s deadline), verifies static PNG/JPEG magic bytes (rejecting GIFs and animated PNG `acTL` chunks), and embeds a self-contained `data:image/(png|jpeg);base64,...` URI.
+- **Inline Static Now Playing Cover Art**: Fetches active-track thumbnails server-side from `https://lastfm.freetls.fastly.net/i/u/...` (`<= 16 KiB` within the shared 4s Last.fm deadline), verifies static PNG/JPEG magic bytes (rejecting GIFs and animated PNG `acTL` chunks), and embeds a self-contained `data:image/(png|jpeg);base64,...` URI.
 - **Deterministic CJK & Latin Typography**: Converts text to measured SVG `<path>` outlines with grapheme-safe `...` truncation using `fontkit` and `NotoSansCJKjp-Regular.otf` — zero external font requests or system-font discrepancies.
 - **Accessible & Resilient Live Embed**: Works with JavaScript disabled on initial load; when visible, polls `/api/recent` every 30s, pauses when hidden, honours `Retry-After` headers, and demotes/expires stale playback state on schedule.
 - **Interactive Web Configurator (`/`)**: Generates deterministic URLs from `PUBLIC_BASE_URL` with live PNG preview and keyboard-accessible clipboard copy controls.
@@ -236,7 +236,7 @@ Do **not** point your profile embeds at another user's deployment. Follow these 
 - **Formatting & Linting (`biome.json` & Prettier)**: Formatted with Prettier (`singleQuote: true`, `semi: false`, `80` line width) and linted via `@biomejs/biome@2.5.15` (`npm run lint`) with automatic import sorting.
 - **Security & Privacy Invariants**:
   - Context-specific escaping (`escapeXml`, `escapeHtml`) for all untrusted Last.fm strings; browser DOM updates use `createElement` and `textContent` only.
-  - All outbound requests (`Last.fm`, `Fastly CDN`, `Upstash Redis`) enforce `https:`, `redirect: "error"`, single-attempt non-retrying execution, strict timeouts, and byte-bounded response readers.
+  - All outbound requests (`Last.fm`, `Fastly CDN`, `Upstash Redis`) enforce `https:`, non-following redirects (`redirect: "manual"` rejecting `3xx` on Last.fm/CDN, `redirect: "error"` on Upstash Redis), single-attempt non-retrying execution, strict timeouts, and byte-bounded response readers.
   - Structured logs emit only metadata-free JSON event codes and HTTP statuses — never usernames, track titles, IP addresses, or secrets.
 - **Language & Commit Conventions**: AU English throughout documentation, UI copy, and commit messages. Commits follow Conventional Commits (`<type>(frontend|backend|config): <subject>`, max 50-character subject, 72-character body wrap).
 

@@ -9,41 +9,52 @@ Thank you for your interest in contributing to **Last.fm Now Playing Widget**! T
 
 ## Prerequisites
 
-- **Node.js**: `24.x` (pinned in `.nvmrc` and `package.json#engines`)
+- **Node.js**: `24.x` (pinned in `.node-version` and `package.json#engines`)
 - **npm**: `11.x` (`packageManager: "npm@11.6.2"`)
 
 ## Local Development Setup
 
-1. **Install dependencies**:
+1. **Install dependencies and Playwright browser binaries**:
 
    ```bash
    npm ci
+   npx playwright install chromium firefox webkit
    ```
 
-2. **Start the local development server in offline mock mode** (no Last.fm API key or Upstash Redis credentials required):
+   On Linux, pass `--with-deps` (`npx playwright install --with-deps chromium firefox webkit`) if system browser libraries are not yet installed.
+
+2. **Start the local fixture server in offline mode** (no Last.fm API key or Upstash Redis credentials required):
 
    ```bash
+   npm run build
+   npx tsx tests/serve-fixture.ts
+   ```
+
+   Visit `http://127.0.0.1:3100/` to inspect the web configurator, `/embed`, `/widget.svg`, `/widget.png`, `/api/recent`, and `/health` backed by deterministic synthetic fixtures.
+
+3. **Optional live-credential development server**:
+
+   Copy `.env.example` to `.env.local` (which is gitignored), populate your own Last.fm and Upstash Redis credentials (see [`docs/deployment.md`](docs/deployment.md)), and run:
+
+   ```bash
+   npm run build
    npm run dev
    ```
 
-   Visit `http://127.0.0.1:3000/` to inspect the web configurator, `/embed`, `/widget.svg`, `/widget.png`, `/api/recent`, and `/health` backed by deterministic synthetic fixtures.
-
-3. **Optional live-credential testing**:
-
-   Copy `.env.example` to `.env.local` (which is gitignored) and populate your own Last.fm and Upstash Redis credentials. See [`docs/deployment.md`](docs/deployment.md) for full details on every environment variable.
+   Visit `http://127.0.0.1:3000/` to test against live Last.fm and Upstash Redis endpoints.
 
 ## Architecture & Guardrails
 
 When making changes, preserve these core invariants:
 
 1. **Pure Renderers (`src/render/`)**:
-   - `renderWidgetSvg`, `renderWidgetPng`, and `renderEmbedHtml` must remain pure functions of `(WidgetData | null, WidgetOptions)`.
+   - `renderSvg`, `renderPng`, and `renderEmbedPage` must remain pure functions of `(data: WidgetData, options: WidgetOptions)`.
    - Never add network requests, timers, or Redis/filesystem I/O inside `src/render/` (beyond the one-time startup load of the vendored `assets/fonts/NotoSansCJKjp-Regular.otf` font).
 2. **Browser / Server Boundary (`tsconfig.browser.json`)**:
    - Browser scripts under `src/browser/` may only import from `src/browser/` and `src/shared/`.
    - `tsconfig.browser.json` (`"noResolve": true`) and `scripts/check-bundle.mjs` enforce that server code and secrets never enter `public/assets/`.
 3. **Dependency Injection for Testability**:
-   - Inject `Clock`, `CoordinationStore`, and `LastfmProvider` into service handlers rather than calling `Date.now()`, `fetch()`, or Upstash SDK methods directly inside orchestration logic.
+   - Inject `Clock`, `SnapshotStore`, and `RecentDependencies` into service handlers rather than calling `Date.now()`, `fetch()`, or Upstash SDK methods directly inside orchestration logic.
 4. **No Personal Data or Secrets in Fixtures**:
    - All unit and E2E fixtures under `tests/fixtures/` must use synthetic data only.
 

@@ -60,7 +60,7 @@ Request URLs exceeding `2048` characters (`request.originalUrl.length > 2048`) a
 
 - `state` is one of `"playing"`, `"idle"`, `"empty"` or `"stale"` on `200 OK` JSON responses.
 - `nowPlaying` and `lastSeenPlaying` are `Track | null` (`{ title, artist, album, url, artworkDataUrl? }`), where an absent album is `""` (empty string, never `null`), `playedAt` is not present, and `artworkDataUrl` is omitted when absent or set to a validated `data:image/png;base64,...` or `data:image/jpeg;base64,...` string (`<= 16 KiB` raw image bytes fetched server-side from `https://lastfm.freetls.fastly.net/i/u/...` for the active track). Each entry in `recentTracks` is a `PlayedTrack` (`{ title, artist, album, url, playedAt }`) with an ISO-8601 UTC `playedAt` timestamp.
-- When `state === "stale"`, `nowPlaying` is `null`, any previously active track is placed in `lastSeenPlaying` (rendered under `"Last seen playing"`), `recentTracks` retains only completed scrobbles, and `warning` is `"Saved listening data is stale; current playback is unconfirmed."` (otherwise `warning` is `null`).
+- When `state === "stale"`, `nowPlaying` is `null`, any previously active track is placed in `lastSeenPlaying` (rendered under `"Last seen playing"`), `recentTracks` retains only completed scrobbles, and `warning` is `"Previously observed activity; the latest listening status is not confirmed."` (or `"Saved listening data is stale; current playback is unconfirmed."` if a fresh snapshot ages across `freshUntil` in-flight; otherwise `warning` is `null`).
 - Unavailable data never returns `200 OK` on `/api/recent`, `/widget.svg` or `/widget.png`; it returns a non-2xx JSON error envelope.
 
 ### Error Envelope (`4xx` / `5xx` JSON)
@@ -97,7 +97,8 @@ Valid `/embed` requests encountering `429`, `500`, `502` or `503` render an acce
 - **JSON, HTML, stale images and all errors**: `Cache-Control: no-store`.
 - **Fresh, cacheable SVG/PNG snapshots** (with `>= 1` whole second remaining before `freshUntil` after rendering completes):
   - `Cache-Control: public, max-age=0, must-revalidate`
-  - `Vercel-CDN-Cache-Control: public, s-maxage=<remainingWholeSeconds>, stale-while-revalidate=0`
+  - `CDN-Cache-Control: public, s-maxage=<remainingWholeSeconds>, stale-while-revalidate=0`
+  - `Vercel-CDN-Cache-Control: public, s-maxage=<remainingWholeSeconds>`
   - Strong `ETag: "<sha256-hex>"` over the final rendered bytes, with `304 Not Modified` support via `If-None-Match`.
 - **Static assets (`/widget.css`, `/site.css`, `/assets/*`)**: `Cache-Control: public, max-age=0, must-revalidate`.
 - **Security headers**: Every route sends `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` (on all routes except `/embed`), and a route-specific Content Security Policy (`frame-ancestors 'none'` everywhere except `/embed`, which uses `frame-ancestors *`).
